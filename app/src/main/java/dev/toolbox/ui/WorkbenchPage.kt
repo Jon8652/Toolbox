@@ -60,7 +60,10 @@ internal fun notificationsEnabled(context: Context): Boolean {
 }
 
 @Composable
-internal fun WorkbenchPage(kind: String, model: ToolboxViewModel, state: WorkbenchState, batchWatermark: Boolean = false, back: () -> Unit) {
+internal fun WorkbenchPage(
+    kind: String, model: ToolboxViewModel, state: WorkbenchState, batchWatermark: Boolean = false,
+    initialImageAdjustment: String? = null, back: () -> Unit,
+) {
     val context = LocalContext.current
     val merge = kind == "pdf"
     val image = kind == "image"
@@ -89,9 +92,9 @@ internal fun WorkbenchPage(kind: String, model: ToolboxViewModel, state: Workben
     val attachment = state.selection(attachmentKey(kind)).singleOrNull()
     val editSource = if (operation == PdfOperation.EDIT_TEXT) selected.singleOrNull()?.uri else null
     var draft by rememberSaveable(kind, editSource, stateSaver = remember(operation) { PdfDraft.saver(operation) }) { mutableStateOf(PdfDraft.initial(operation)) }
-    var pictureDraft by rememberSaveable(kind, batchWatermark, stateSaver = ImageDraft.Saver) {
+    var pictureDraft by rememberSaveable(kind, batchWatermark, initialImageAdjustment, stateSaver = ImageDraft.Saver) {
         val initial = if (batchWatermark) ImageDraft.initial(ImageOperation.WATERMARK).copy(mode = "watermark")
-            else ImageDraft.initial(imageOperation)
+            else ImageDraft.initial(imageOperation, initialImageAdjustment)
         mutableStateOf(initial)
     }
     val suggestedSize = suggestedImageSize(imageOperation, pictureDraft, selected)

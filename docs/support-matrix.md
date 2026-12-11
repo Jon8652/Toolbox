@@ -1,8 +1,23 @@
 # Support matrix
 
+[Android Share and Open with](#android-share-and-open-with)
+
 [PDF](#pdf-support-matrix) · [Image](#image-support-matrix) · [Text & Data](#text--data-support-matrix) · [Video](#video-support-matrix) · [Convert](#convert-support-matrix) · [Audio](#audio-support-matrix)
 
 [File Management](#file-management-support-matrix) · [Security & Privacy](#security--privacy-support-matrix) · [Developer tools](#developer-tools-support-matrix) · [Advanced Media & Creation](#advanced-media--creation-support-matrix) · [Formats and engines](#other-formats-and-engines)
+
+## Android Share and Open with
+
+Toolbox accepts one file through Android’s Share menu or a file manager’s Open with menu. Available actions depend on the reported format and the processing engines available on the device.
+
+| Shared file | Actions |
+| --- | --- |
+| Photo | Convert to PDF, resize or blur. JPEG and PNG also offer compression. See the [still image formats](#still-image-formats) for codec and API limits. |
+| PDF | Sign, compress, merge with more PDFs or export selectable text to Markdown. |
+| MP4 or MKV video | Trim, compress or create a storyboard. MP4 also offers muting. The [video limits](#video-support-matrix) apply to the tracks inside the file. |
+| MP3, AAC, FLAC, PCM WAV or Ogg Vorbis audio | Trim, compress, convert or create a ringtone. See the [audio limits](#audio-support-matrix) for containers and channels. |
+
+The sender must grant read access to a local Android content URI. A web link, chat message or multi-file selection cannot open a tool through this entry point. Sharing selects the input. Processing starts when the user saves an output in the editor.
 
 ## PDF support matrix
 
@@ -317,6 +332,6 @@ PDFBox-Android is the requested Android port. Its pinned release tracks Apache P
 
 ### Native libraries and size
 
-The 1.4.0 universal debug APK is **37.89 MiB**. The R8-optimized unsigned release is **20.48 MiB**. The installable, locally test-signed optimized APK is **21,508,210 bytes (20.51 MiB)**. These are APK file sizes. Installed size varies by device. Run `./gradlew :app:assembleRelease` to reproduce the optimized artifact in `app/build/outputs/apk/release/`. Distribution requires signing with the publisher’s release key.
+The Toolbox 1.5.0 download is **21,581,938 bytes (20.58 MiB)**. The universal debug APK is 37.19 MiB and the R8-optimized unsigned APK is 20.55 MiB. Installed size varies by device. Run `./gradlew :app:assembleRelease` to build the optimized artifact in `app/build/outputs/apk/release/`. Distribution requires signing with the publisher’s release key.
 
 FFmpegKit Min 8.1.9 bundles FFmpeg n8.1.3 for arm64-v8a and x86_64. The AAR is 16.35 MiB. Its 20 shared libraries occupy 36.51 MiB uncompressed across both ABIs. APKs compress these libraries and Android extracts the installed ABI at install time. See the measured binary inventory for the available encoders, decoders, muxers and demuxers. General-purpose archive libraries contribute zero bytes. The ZIP exports use the platform writer. AndroidX HeifWriter delegates HEIC encoding to the device. [FFmpeg capability inventory](../feature/video/FFMPEG-CAPABILITIES.md) · [HeifWriter release notes](https://developer.android.com/jetpack/androidx/releases/heifwriter)

@@ -108,6 +108,15 @@ class ToolboxViewModel @Inject constructor(
         mutable.update { it.copy(inputs = it.inputs + (kind to files)) }
     }
 
+    internal fun useSharedSource(kind: String, source: SelectedDocument): Boolean {
+        if (kind !in kinds) return false
+        val attachment = attachmentKey(kind)
+        if (attachment in fileKeys) saveSelection(attachment, emptyList())
+        saveSelection(kind, listOf(source))
+        report(null)
+        return true
+    }
+
     fun select(kind: String, selection: DocumentSelection) {
         if (mutable.value.busy) return
         if (kind !in fileKeys) return

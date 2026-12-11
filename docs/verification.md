@@ -1,5 +1,11 @@
 # Verification
 
+## Version 1.5.0
+
+The Android 15 emulator passed 23 app tests and 27 foreground-job and storage tests. The 11 sharing-specific tests covered system intent resolution, temporary grants, app lock, activity recreation, opening a second file in the same tool, the blur preset and a 48 × 32 JPEG export. A separate fixture app supplied the files. The other app tests exercised the existing picker, PDF and launcher paths. App lint reported zero errors and 29 warnings. [Sharing workflows](../app/src/androidTest/java/dev/toolbox/SharedFileWorkflowTest.kt) · [Intent validation](../app/src/androidTest/java/dev/toolbox/SharedIntakeTest.kt) · [Available actions](../app/src/androidTest/java/dev/toolbox/SharedActionsTest.kt)
+
+The signed release upgraded the public 1.4.0 APK in place on Android 15. The installed APK matched the distribution file byte for byte by SHA-256. A separate check shared a PNG from the fixture app into the optimized build and saved the result through Android’s Files picker. Pillow decoded the exported JPEG at 48 × 32 pixels.
+
 ## Version 1.4.0
 
 **Version 1.4.0 passed 127 JVM tests and 158 distinct Android 15 instrumentation tests.** These included 47 video, 39 image, 27 job and storage, 17 conversion, and 28 app workflows. App lint reported zero errors and 29 warnings. Video module lint reported zero errors or warnings.

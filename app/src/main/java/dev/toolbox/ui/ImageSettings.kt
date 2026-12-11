@@ -88,8 +88,11 @@ internal data class ImageDraft(
     }
 
     companion object {
-        fun initial(operation: ImageOperation?) = when (operation) {
-            ImageOperation.ADJUST -> ImageDraft(mode = "brightness", amount = 0f)
+        fun initial(operation: ImageOperation?, adjustment: String? = null) = when (operation) {
+            ImageOperation.ADJUST -> {
+                val setting = adjustments.firstOrNull { it.id == adjustment } ?: adjustments.first()
+                ImageDraft(mode = setting.id, amount = setting.initial)
+            }
             ImageOperation.MASK -> ImageDraft(mode = "keep")
             ImageOperation.DRAW -> ImageDraft(color = "#CD312B", amount = 5f)
             ImageOperation.CHROMA_KEY -> ImageDraft(color = "#00FF00", amount = 0.12f)

@@ -87,6 +87,14 @@ internal class ConvertModel @Inject constructor(
         mutable.update { it.copy(files = files) }
     }
 
+    fun useSharedSource(operation: ConvertOperation, source: SelectedDocument): Boolean {
+        if (state.value.busy) return false
+        open(operation.kind)
+        change(ConvertOptions(operation))
+        setFiles(listOf(source))
+        return true
+    }
+
     fun select(selection: DocumentSelection, limit: Int) = runOperation {
         val existing = if (limit == 1) emptyList() else state.value.files
         val additions = selection.uris.distinct().filterNot { uri -> existing.any { it.uri == uri } }

@@ -1,5 +1,13 @@
 # Using Toolbox
 
+## Start from another app
+
+1. Open a photo, PDF, video or audio file on your phone. Choose **Share → Toolbox**, or use **Open with → Toolbox** in a file manager. If you use app lock, unlock Toolbox to continue.
+2. Under **What do you want to do?**, tap an action. For example, choose **Convert to PDF** for a photo, **Sign PDF** for a document or **Trim video** for a clip. The editor opens with your file selected. **Cancel** closes the sheet.
+3. Adjust the settings and choose where to save the result. You can follow an export in **History** or its notification.
+
+Share one file at a time. For a PDF merge, share the first document and use **Add PDFs** in the editor. A sending app can give temporary read access. If that access expires, share the original file again. [Supported actions and formats](support-matrix.md#android-share-and-open-with)
+
 ## PDFs
 
 - **Merge PDFs.** Select two or more local PDFs. Use the order controls to arrange documents. Pages within each document retain their original sequence. Choose **Save merged PDF…** and create a destination in on-device storage. Select up to 32 documents and 2,000 pages with a combined input size below 2 GiB.

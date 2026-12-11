@@ -1,6 +1,7 @@
 package dev.toolbox.core.jobs
 
 import android.app.NotificationManager
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -181,6 +182,14 @@ class JobRepository @Inject constructor(
                 }
                 try {
                     val intent = Intent(context, JobService::class.java).putExtra(JobService.JOB_ID, id)
+                    // A sender's temporary read grant may end when the receiving activity finishes.
+                    // Give the running service its own grant for the files it still needs to stage.
+                    if (inputs.isNotEmpty()) {
+                        intent.clipData = ClipData.newRawUri("Toolbox input", inputs.first()).apply {
+                            inputs.drop(1).forEach { addItem(ClipData.Item(it)) }
+                        }
+                        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
                     ContextCompat.startForegroundService(context, intent)
                 } catch (failure: Exception) {
                     privateInputs.remove(id)

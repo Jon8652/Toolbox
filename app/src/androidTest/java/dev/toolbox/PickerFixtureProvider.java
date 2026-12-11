@@ -18,6 +18,15 @@ public final class PickerFixtureProvider extends DocumentsProvider {
     private static final String ROOT_ID = "samples";
     private static final String PDF = "Picker-sample.pdf";
     private static final String PNG = "Picker-sample.png";
+    private static final String SECOND_PNG = "Shared-second.png";
+    // Direct-share fixtures are reachable by ID but do not appear in the picker tests' root.
+    static String shareMimeType(String id) {
+        if (PNG.equals(id) || SECOND_PNG.equals(id)) return "image/png";
+        if (PDF.equals(id)) return "application/pdf";
+        if ("levels.wav".equals(id)) return "audio/wav";
+        if ("convert-blue.mp4".equals(id)) return "video/mp4";
+        throw new IllegalArgumentException("Unknown fixture");
+    }
     private static final String[] ROOT_COLUMNS = { Root.COLUMN_ROOT_ID, Root.COLUMN_DOCUMENT_ID,
         Root.COLUMN_TITLE, Root.COLUMN_MIME_TYPES, Root.COLUMN_FLAGS };
     private static final String[] DOC_COLUMNS = { Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME,
@@ -55,7 +64,7 @@ public final class PickerFixtureProvider extends DocumentsProvider {
     private void addDocument(MatrixCursor cursor, String id) throws FileNotFoundException {
         boolean root = ROOT_ID.equals(id);
         File file = root ? null : fixture(id);
-        String type = root ? Document.MIME_TYPE_DIR : PDF.equals(id) ? "application/pdf" : "image/png";
+        String type = root ? Document.MIME_TYPE_DIR : shareMimeType(id);
         cursor.newRow().add(Document.COLUMN_DOCUMENT_ID, id)
             .add(Document.COLUMN_DISPLAY_NAME, root ? "Toolbox test files" : id)
             .add(Document.COLUMN_MIME_TYPE, type).add(Document.COLUMN_SIZE, root ? null : file.length())
@@ -63,10 +72,13 @@ public final class PickerFixtureProvider extends DocumentsProvider {
     }
 
     private synchronized File fixture(String id) throws FileNotFoundException {
-        if (!PDF.equals(id) && !PNG.equals(id)) throw new FileNotFoundException();
+        try { shareMimeType(id); }
+        catch (IllegalArgumentException failure) { throw new FileNotFoundException("Unknown fixture."); }
         File file = new File(getContext().getCacheDir(), id);
         if (!file.isFile()) {
-            try (InputStream in = getContext().getAssets().open("picker/" + id);
+            String asset = PDF.equals(id) || PNG.equals(id) ? "picker/" + id : id;
+            if (SECOND_PNG.equals(id)) asset = "picker/" + PNG;
+            try (InputStream in = getContext().getAssets().open(asset);
                  FileOutputStream out = new FileOutputStream(file)) {
                 byte[] buffer = new byte[1024];
                 int count;

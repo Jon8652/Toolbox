@@ -2,11 +2,13 @@
 
 Merge PDFs, resize photos, trim recordings and convert files on your phone. Every tool works offline, including in airplane mode.
 
-📲 **[Download the Toolbox 1.4.0 APK](https://github.com/Jon8652/Toolbox/releases/download/v1.4.0/Toolbox-1.4.0.apk)** · [Release notes and checksum](https://github.com/Jon8652/Toolbox/releases/tag/v1.4.0)
+📲 **[Download the Toolbox 1.5.0 APK](https://github.com/Jon8652/Toolbox/releases/download/v1.5.0/Toolbox-1.5.0.apk)** · [Release notes and checksum](https://github.com/Jon8652/Toolbox/releases/tag/v1.5.0)
 
-Requires Android 8.0 or later. Open the 20.51 MiB APK on your phone and tap **Install**. If Android asks, allow installation from the browser or file manager you used.
+Requires Android 8.0 or later. Open the APK on your phone and tap **Install**, or **Update** if Toolbox is already installed. If Android asks, allow installation from the browser or file manager you used.
 
 ## First run
+
+Already looking at a file? In Photos, Files or a chat, choose **Share → Toolbox**. You can also use **Open with → Toolbox** in a file manager. Pick an action, adjust its settings and save a new copy.
 
 1. Tap **Merge PDFs** on the home screen, then **Choose PDFs**. Pick two documents using Android’s file picker.
 2. Put them in reading order, tap **Save merged PDF…** and choose where to save the result.

@@ -14,20 +14,28 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
+import dev.toolbox.core.jobs.LocalDocuments
 import dev.toolbox.security.AppLockModel
 import dev.toolbox.ui.AppLockGate
+import dev.toolbox.ui.IncomingShare
 import dev.toolbox.ui.SettingsModel
+import dev.toolbox.ui.SharedFileEntry
 import dev.toolbox.ui.ToolboxApp
 import dev.toolbox.ui.ToolboxTheme
 import dev.toolbox.ui.ToolboxViewModel
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private val model: ToolboxViewModel by viewModels()
     private val settings: SettingsModel by viewModels()
+    @Inject lateinit var documents: LocalDocuments
+    private var incomingShare by mutableStateOf<IncomingShare?>(null)
 
     internal val appLock: AppLockModel by viewModels()
     private val screenOff = object : BroadcastReceiver() {
@@ -47,6 +55,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        incomingShare = if (savedInstanceState != null) {
+            savedInstanceState.getBundle(SHARE_STATE)?.let(IncomingShare::restore)
+        } else if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) IncomingShare.from(intent) else null
+        setIntent(safeActivityIntent(intent))
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
@@ -58,7 +70,39 @@ class MainActivity : ComponentActivity() {
                     navigationBarStyle = SystemBarStyle.auto(0xE6FFFFFF.toInt(), 0x801B1B1B.toInt()) { dark },
                 )
             }
-            ToolboxTheme(dark) { AppLockGate(appLock) { ToolboxApp(model, settings) } }
+            ToolboxTheme(dark) {
+                AppLockGate(appLock) {
+                    val request = incomingShare
+                    fun dismiss() { if (incomingShare === request) incomingShare = null }
+                    SharedFileEntry(request, documents, ::dismiss) { file ->
+                        ToolboxApp(model, settings, file) { handled -> if (handled === file) dismiss() }
+                    }
+                }
+            }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        val clean = safeActivityIntent(intent)
+        setIntent(clean)
+        super.onNewIntent(clean)
+        IncomingShare.from(intent)?.let { incomingShare = it }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        incomingShare?.let { outState.putBundle(SHARE_STATE, it.save()) }
+    }
+
+    private fun safeActivityIntent(source: Intent): Intent =
+        if (source.action == Intent.ACTION_MAIN && source.data == null && source.type == null) {
+            // Keep launcher categories and task flags; no sender extras or ClipData enter navigation.
+            source.cloneFilter().setFlags(source.flags)
+        } else {
+            Intent(Intent.ACTION_MAIN, null, this, MainActivity::class.java).addCategory(Intent.CATEGORY_LAUNCHER)
+        }
+
+    private companion object {
+        const val SHARE_STATE = "dev.toolbox.incomingShare"
     }
 }

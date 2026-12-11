@@ -1,5 +1,7 @@
 package dev.toolbox.ui
 
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -27,6 +29,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -60,7 +66,13 @@ private enum class Destination(val route: String, val label: String, val icon: S
 }
 
 @Composable
-internal fun ToolboxApp(model: ToolboxViewModel, settings: SettingsModel) {
+internal fun ToolboxApp(
+    model: ToolboxViewModel,
+    settings: SettingsModel,
+    sharedFile: SharedFile?,
+    onSharedFileHandled: (SharedFile) -> Unit,
+) {
+    val activity = LocalActivity.current as ComponentActivity
     val preferences by settings.state.collectAsStateWithLifecycle()
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
@@ -72,7 +84,7 @@ internal fun ToolboxApp(model: ToolboxViewModel, settings: SettingsModel) {
         }
     }
 
-    fun openTool(kind: String, groupId: String = ToolCatalog.primaryGroup(kind).id) {
+    fun openTool(kind: String, groupId: String = ToolCatalog.primaryGroup(kind).id, fromShare: Boolean = false) {
         settings.opened(groupId, kind)
         nav.navigate(when {
             kind == MEDIA_BATCH_WATERMARK || kind == MEDIA_ANNOTATE_SCAN -> kind
@@ -84,7 +96,10 @@ internal fun ToolboxApp(model: ToolboxViewModel, settings: SettingsModel) {
             dev.toolbox.core.processing.TextOperation.fromKind(kind) != null -> "text/$kind"
             kind in setOf("video_camera_record", "video_screen_record", "audio_record") -> "capture/$kind"
             else -> "work/$kind"
-        })
+        }) {
+            // Shared inputs replace the editor's selection. Back must not reopen an old draft against the new file.
+            if (fromShare) popUpTo("home")
+        }
     }
 
     LaunchedEffect(state.queuedId) {
@@ -122,7 +137,8 @@ internal fun ToolboxApp(model: ToolboxViewModel, settings: SettingsModel) {
                 CatalogPage(group, preferences.toolsFor(group), { nav.popBackStack() }) { kind -> openTool(kind, group.id) }
             }
             composable("work/{kind}", arguments = listOf(navArgument("kind") { type = NavType.StringType })) {
-                WorkbenchPage(requireNotNull(it.arguments?.getString("kind")), model, state) { nav.popBackStack() }
+                WorkbenchPage(requireNotNull(it.arguments?.getString("kind")), model, state,
+                    initialImageAdjustment = it.savedStateHandle.get<String>("sharedImageAdjustment")) { nav.popBackStack() }
             }
             composable(MEDIA_BATCH_WATERMARK) {
                 WorkbenchPage(ImageOperation.BATCH.kind, model, state, batchWatermark = true) { nav.popBackStack() }
@@ -182,7 +198,19 @@ internal fun ToolboxApp(model: ToolboxViewModel, settings: SettingsModel) {
             composable("privacy") { PrivacyPage({ nav.popBackStack() }) { nav.navigate("group/security") } }
         }
     }
-    state.error?.let { message ->
+    if (sharedFile != null) key(sharedFile) {
+        var busyMessage by remember { mutableStateOf<String?>(null) }
+        SharedFileSheet(sharedFile, busyMessage, { onSharedFileHandled(sharedFile) }) { action ->
+            if (prepareSharedAction(activity, model, sharedFile, action)) {
+                openTool(action.kind, fromShare = true)
+                action.imageAdjustment?.let { nav.currentBackStackEntry?.savedStateHandle?.set("sharedImageAdjustment", it) }
+                onSharedFileHandled(sharedFile)
+            } else {
+                busyMessage = "Toolbox is preparing another file. Try again in a moment."
+            }
+        }
+    }
+    state.error?.takeIf { sharedFile == null }?.let { message ->
         AlertDialog(
             onDismissRequest = { model.report(null) },
             title = { Text("Couldn’t complete the action") },
@@ -355,7 +383,7 @@ private fun PrivacyPage(back: () -> Unit, openSecurity: () -> Unit) {
             GroupShortcut("Security tools", "Manage your app lock, notes, passwords and clipboard.", openSecurity)
         }
         item {
-            PrivacyItem("Document access", "Choose source files and a destination using Android’s file picker. Toolbox retains document access for jobs and their results.")
+            PrivacyItem("Document access", "Choose files in Android’s picker or share a file from another app. Toolbox uses the access Android grants for that file. You choose where to save the result.")
         }
         item {
             PrivacyItem("Job history", "The local database records each job, its selected documents, and its result. Clearing app storage in Android settings removes Toolbox data and grants.")
