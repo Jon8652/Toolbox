@@ -1,0 +1,35 @@
+Toolbox uses the unmodified FFmpegKit Min Android AAR, version 8.1.9.
+Coordinate: dev.ffmpegkit-maintained:ffmpeg-kit-min:8.1.9
+AAR SHA-256: bfbdb3fcc53c0583e08624ab1560309d936745fe63e965715017a764aaabdc6f
+
+FFmpeg and its contributors: https://ffmpeg.org/
+FFmpegKit by Arthenica and its contributors; maintained Android build by
+ffmpegkit-maintained. This build uses the GNU Lesser General Public License,
+version 3. The complete LGPL and incorporated GPL texts are alongside this file.
+
+Corresponding sources and Android build scripts for this specific binary:
+https://github.com/ffmpegkit-maintained/ffmpeg/tree/469e560/android-8.1-lts
+https://github.com/ffmpegkit-maintained/ffmpeg/tree/469e560/.github/workflows
+https://github.com/FFmpeg/FFmpeg/tree/n8.1.3
+https://github.com/ffmpegkit-maintained/ffmpeg/blob/main/docs/CORRESPONDING-SOURCE.md
+The published binary uses FFmpeg n8.1.3, NDK r27c, arm64-v8a and x86_64.
+Its native libraries are shared objects. The Min configuration includes Android
+MediaCodec and system zlib. It disables external codec autodetection and GPL
+components. No FFmpeg source files were changed for Toolbox.
+
+To use your own compatible library, build the Min AAR from the above revision
+and its pinned sources, replace the dependency in feature/video/build.gradle.kts
+with your rebuilt artifact, then build and sign Toolbox using the supplied app
+source. You may modify or reverse engineer this combined work for debugging
+modifications to the LGPL-covered components.
+
+Redistributors should preserve the licenses and notices and provide recipients
+with the corresponding library sources and build scripts for the binaries they
+distribute, including any changes. When distributing by download, offer
+equivalent access to those sources with the binaries and retain the application
+materials needed to relink and reinstall a modified version.
+
+The AAR bundles Android NDK libc++ (LLVM license and exceptions) and
+cpu-features (Apache 2.0 and accompanying notices). smart-exception-java and
+smart-exception-common 0.2.1 use BSD-3-Clause.
+https://github.com/tanersener/smart-exception/tree/v0.2.1

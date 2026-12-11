@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">Toolbox</string>
+    <style name="Theme.Toolbox" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:colorAccent">#285349</item>
+    </style>
+</resources>

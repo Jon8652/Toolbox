@@ -1,0 +1,10 @@
+<resources>
+    <string name="job_apk_analyze">APK analyzer</string>
+    <string name="job_apk_extract">APK extractor</string>
+    <string name="job_channel">File processing</string>
+    <string name="job_preparing">Preparing files</string>
+    <string name="job_merge">Merging PDFs</string>
+    <string name="job_compress">Compressing image</string>
+    <string name="job_cancel">Cancel</string>
+    <string name="job_progress">%1$d%% complete</string>
+</resources>
