@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import dev.toolbox.core.processing.VideoOperation
 import dev.toolbox.core.processing.VideoOptions
 import dev.toolbox.core.processing.compressionSize
+import dev.toolbox.core.processing.upscaledVideoSize
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -88,9 +89,16 @@ internal suspend fun writeEditedMovie(
     var duration = clip.durationMs
     var fps = clip.fps
     // Keep the encoder within the tested HD memory budget even for UHD camera inputs.
-    val fitted = if (op == VideoOperation.COMPRESS) compressionSize(clip.width, clip.height) else null
+    val fitted = when (op) {
+        VideoOperation.COMPRESS -> compressionSize(clip.width, clip.height)
+        VideoOperation.UPSCALE -> upscaledVideoSize(clip.width, clip.height)
+        else -> null
+    }
     val vf = mutableListOf<String>()
-    if (fitted != null) vf += "scale=${fitted.first}:${fitted.second}:flags=bicubic"
+    if (fitted != null) {
+        val filter = if (op == VideoOperation.UPSCALE) "lanczos" else "bicubic"
+        vf += "scale=${fitted.first}:${fitted.second}:flags=$filter"
+    }
     val af = mutableListOf(audioClock)
     if (op == VideoOperation.GIF) {
         require(duration <= 30_000 && ceil(duration * options.fps / 1000.0) <= 900) { "GIFs support up to 30 seconds and 900 frames. Trim the video first." }
@@ -139,7 +147,7 @@ internal suspend fun writeEditedMovie(
             require(duration in 1..MAX_VIDEO_EDIT_MS) { "The output would exceed 30 minutes." }
         }
         VideoOperation.WATERMARK, VideoOperation.AUDIO_TRACK, VideoOperation.COMPRESS,
-        VideoOperation.BITRATE, VideoOperation.CONVERT -> Unit
+        VideoOperation.BITRATE, VideoOperation.CONVERT, VideoOperation.UPSCALE -> Unit
         else -> error("Unknown video edit.")
     }
     vf += pictureClock(fps)
@@ -167,7 +175,12 @@ internal suspend fun writeEditedMovie(
         args += aacEncoder
     } else args += "-an"
     val format = if (op == VideoOperation.CONVERT && options.mode == "mkv") "matroska" else "mp4"
-    args += pictureEncoder(if (op == VideoOperation.COMPRESS || op == VideoOperation.BITRATE) options.bitrateKbps else clip.bitrateKbps)
+    val rate = when (op) {
+        VideoOperation.COMPRESS, VideoOperation.BITRATE -> options.bitrateKbps
+        VideoOperation.UPSCALE -> (clip.bitrateKbps * 4).coerceIn(64, 20_000)
+        else -> clip.bitrateKbps
+    }
+    args += pictureEncoder(rate)
     args += listOf("-t", seconds(duration)) + movieTail(format, output)
     runLocalMediaCommand(args, duration, { require(output.length() <= VIDEO_BYTE_LIMIT) { "Output exceeds the supported file size." } }, progress)
     val rotated = op == VideoOperation.ROTATE_FLIP && options.mode in listOf("clockwise", "counterclockwise")

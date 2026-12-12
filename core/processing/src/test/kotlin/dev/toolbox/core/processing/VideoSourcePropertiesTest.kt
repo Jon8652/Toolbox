@@ -5,6 +5,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VideoSourcePropertiesTest {
+    @Test fun experimentalUpscaleHonorsExactFactorAndEncoderLimits() {
+        assertEquals(1920 to 1080, upscaledVideoSize(960, 540))
+        assertEquals(1080 to 1920, upscaledVideoSize(540, 960))
+        assertEquals(194 to 130, upscaledVideoSize(97, 65))
+        for ((width, height) in listOf(1024 to 1024, 1025 to 64, Int.MAX_VALUE to 2)) {
+            assertTrue(runCatching { upscaledVideoSize(width, height) }.exceptionOrNull() is IllegalArgumentException)
+        }
+    }
+
     @Test fun pictureTrackRateWinsOverContainerAndKnownAudioIsExcludedFromEstimate() {
         assertEquals(5500, estimatePictureKbps(640, 480, 30, 5_500_000, 1_000_000, 1000, 128_000))
         assertEquals(7872, estimatePictureKbps(640, 480, 30, 0, 1_000_000, 1000, 128_000))

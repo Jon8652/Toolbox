@@ -50,11 +50,13 @@ class ImageCompressionEngine @Inject constructor() : ProcessingEngine, ImageProc
             } else {
                 val input = requireNotNull(inputs.singleOrNull()) { "Choose one image." }
                 when (options.operation) {
+                    ImageOperation.UPSCALE -> upscaleImage(input, output, options.amount.toInt(), options.mode == "smooth", progress)
                     ImageOperation.EXIF_VIEW, ImageOperation.EXIF_EDIT -> processExif(options, input, output, progress)
                     ImageOperation.RESIZE, ImageOperation.CONVERT, ImageOperation.ROTATE,
                     ImageOperation.CROP, ImageOperation.FLIP, ImageOperation.EXIF_STRIP -> {
                         if (compressor) require(stillFormat(input) in setOf("jpeg", "png")) { "Choose a JPEG or static PNG." }
-                        transform(options, input, output, compressor || options.operation == ImageOperation.RESIZE, progress)
+                        val batchCompression = options.operation == ImageOperation.CONVERT && options.mode == "compress"
+                        transform(options, input, output, compressor || batchCompression || options.operation == ImageOperation.RESIZE, progress)
                     }
                     else -> processImageEdit(options, input, output, progress)
                 }

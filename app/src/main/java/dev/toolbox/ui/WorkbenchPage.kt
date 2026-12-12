@@ -62,7 +62,7 @@ internal fun notificationsEnabled(context: Context): Boolean {
 @Composable
 internal fun WorkbenchPage(
     kind: String, model: ToolboxViewModel, state: WorkbenchState, batchWatermark: Boolean = false,
-    initialImageAdjustment: String? = null, back: () -> Unit,
+    initialImageMode: String? = null, back: () -> Unit,
 ) {
     val context = LocalContext.current
     val merge = kind == "pdf"
@@ -92,9 +92,10 @@ internal fun WorkbenchPage(
     val attachment = state.selection(attachmentKey(kind)).singleOrNull()
     val editSource = if (operation == PdfOperation.EDIT_TEXT) selected.singleOrNull()?.uri else null
     var draft by rememberSaveable(kind, editSource, stateSaver = remember(operation) { PdfDraft.saver(operation) }) { mutableStateOf(PdfDraft.initial(operation)) }
-    var pictureDraft by rememberSaveable(kind, batchWatermark, initialImageAdjustment, stateSaver = ImageDraft.Saver) {
+    val batchCompression = imageOperation == ImageOperation.BATCH && initialImageMode == "compress"
+    var pictureDraft by rememberSaveable(kind, batchWatermark, initialImageMode, stateSaver = ImageDraft.Saver) {
         val initial = if (batchWatermark) ImageDraft.initial(ImageOperation.WATERMARK).copy(mode = "watermark")
-            else ImageDraft.initial(imageOperation, initialImageAdjustment)
+            else ImageDraft.initial(imageOperation, initialImageMode)
         mutableStateOf(initial)
     }
     val suggestedSize = suggestedImageSize(imageOperation, pictureDraft, selected)
@@ -191,9 +192,17 @@ internal fun WorkbenchPage(
     Page {
         item {
             Heading(
-                if (batchWatermark) "Batch watermark images" else operation?.title ?: imageOperation?.title ?: video?.title ?: if (merge) "Merge PDFs" else "Compress image",
-                if (batchWatermark) "Choose a text watermark and its position for every selected image." else operation?.description ?: imageOperation?.description ?: video?.description ?:
-                    if (merge) "Combine 2–32 unencrypted PDFs into a single document." else "Convert a JPEG or PNG into a new JPEG.",
+                when {
+                    batchWatermark -> "Batch watermark images"
+                    batchCompression -> "Compress photos"
+                    else -> operation?.title ?: imageOperation?.title ?: video?.title ?: if (merge) "Merge PDFs" else "Compress image"
+                },
+                when {
+                    batchWatermark -> "Choose a text watermark and its position for every selected image."
+                    batchCompression -> "Save one JPEG per photo in a ZIP. Lower quality usually makes smaller files."
+                    else -> operation?.description ?: imageOperation?.description ?: video?.description ?:
+                        if (merge) "Combine 2–32 unencrypted PDFs into a single document." else "Convert a JPEG or PNG into a new JPEG."
+                },
                 back,
             )
         }
@@ -274,7 +283,7 @@ internal fun WorkbenchPage(
             item { Supporting("Choose a static image smaller than 2 GiB. Transparency becomes white and metadata is removed. Large images may be downsampled. The output can be larger than the source.") }
         } else if (imageOperation != null) {
             item {
-                ImageSettings(imageOperation, picture, ::changePicture, !state.busy, exifFormat, showBatchActions = !batchWatermark) {
+                ImageSettings(imageOperation, picture, ::changePicture, !state.busy, exifFormat, showBatchActions = !batchWatermark && !batchCompression) {
                     CheckOption("Lock aspect ratio", resize.locked && imageRatio != null, !state.busy && imageRatio != null) {
                         resize = resize.toggle(it, imageSize)
                     }

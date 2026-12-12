@@ -4,6 +4,7 @@ import java.io.File
 
 enum class ImageOperation(val kind: String, val title: String, val fileName: String) {
     RESIZE("image_resize", "Resize image", "resized.png"),
+    UPSCALE("image_upscale", "Upscale image", "upscaled.png"),
     ROTATE("image_rotate", "Rotate image", "rotated.png"),
     FLIP("image_flip", "Flip image", "flipped.png"),
     CROP("image_crop", "Crop image", "cropped.png"),
@@ -78,6 +79,10 @@ data class ImageOptions(
             "Invalid or oversized image settings."
         }
         when (operation) {
+            ImageOperation.UPSCALE -> {
+                require(amount in listOf(2f, 3f, 4f)) { "Choose a 2×, 3× or 4× enlargement." }
+                require(mode == "smooth" || mode == "pixel") { "Choose smooth or pixel art interpolation." }
+            }
             ImageOperation.RESIZE ->
                 require(
                     width in 1..8192 && height in 1..8192 && width.toLong() * height <= 8_000_000
@@ -173,10 +178,11 @@ data class ImageOptions(
                 when (mode) {
                     "resize" -> ImageOperation.RESIZE
                     "rotate" -> ImageOperation.ROTATE
-                    "convert" -> ImageOperation.CONVERT
+                    "convert", "compress" -> ImageOperation.CONVERT
                     "watermark" -> ImageOperation.WATERMARK
                     else -> throw IllegalArgumentException("Choose a batch operation.")
-                }
+                },
+            format = if (mode == "compress") "jpeg" else format,
         )
 
     fun outputMime() =

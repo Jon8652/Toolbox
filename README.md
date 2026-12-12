@@ -2,13 +2,13 @@
 
 Merge PDFs, resize photos, trim recordings and convert files on your phone. Every tool works offline, including in airplane mode.
 
-📲 **[Download the Toolbox 1.5.0 APK](https://github.com/Jon8652/Toolbox/releases/download/v1.5.0/Toolbox-1.5.0.apk)** · [Release notes and checksum](https://github.com/Jon8652/Toolbox/releases/tag/v1.5.0)
+📲 **[Download the public Toolbox 1.6.0 APK](https://github.com/Jon8652/Toolbox/releases/download/v1.6.0/Toolbox-1.6.0.apk)** · [Release notes and checksum](https://github.com/Jon8652/Toolbox/releases/tag/v1.6.0)
 
 Requires Android 8.0 or later. Open the APK on your phone and tap **Install**, or **Update** if Toolbox is already installed. If Android asks, allow installation from the browser or file manager you used.
 
 ## First run
 
-Already looking at a file? In Photos, Files or a chat, choose **Share → Toolbox**. You can also use **Open with → Toolbox** in a file manager. Pick an action, adjust its settings and save a new copy.
+In Photos, Files or a chat, choose **Share → Toolbox**. Merge PDFs or videos, join or mix audio, or save a separate compressed or converted file for each shared clip or track. Turn photos into a collage, a PDF or a ZIP of JPEGs. For a single file, **Open with → Toolbox** also works.
 
 1. Tap **Merge PDFs** on the home screen, then **Choose PDFs**. Pick two documents using Android’s file picker.
 2. Put them in reading order, tap **Save merged PDF…** and choose where to save the result.
@@ -17,7 +17,7 @@ Already looking at a file? In Photos, Files or a chat, choose **Share → Toolbo
 ## 🧰 What you can do
 
 - **Work on a PDF.** Tap existing text to edit it and preview the result. Sign a page, redact a passage or export selectable text to Markdown.
-- **Prepare photos.** Compress an image, resize it with its aspect ratio locked, straighten a page scan or drag individual photos into place in a collage.
+- **Prepare photos.** Enlarge photos or pixel art by up to 4×, straighten a page scan or rotate and frame each photo in a collage.
 - **Edit video and audio.** Trim a recording, mute a clip, add subtitles or turn a sequence of photos into a slideshow. Extract a soundtrack or cut a ringtone.
 - **Clean up text and data.** Compare two drafts, find and replace with a regular expression, preview Markdown or turn a CSV table into an Excel workbook.
 - **Inspect Android apps.** Read an APK’s package and signing details, or export the APK files for an installed app.

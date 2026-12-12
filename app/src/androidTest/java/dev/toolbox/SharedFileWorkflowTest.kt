@@ -35,6 +35,16 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
+internal fun sendSharedFixtures(
+    device: UiDevice, action: String, names: List<String>, clipOnly: Boolean = false, denyRead: Boolean = false,
+) {
+    val result = device.executeShellCommand(
+        "am start -W -n dev.toolbox.test/dev.toolbox.ShareFixtureSender -a $action" +
+            " --es fixture ${names.joinToString(",")} --ez clipOnly $clipOnly --ez denyRead $denyRead",
+    )
+    check(!result.contains("Error")) { result }
+}
+
 @RunWith(AndroidJUnit4::class)
 class SharedFileWorkflowTest {
     // Start through another app, without a launcher Activity already on screen.
@@ -47,11 +57,7 @@ class SharedFileWorkflowTest {
 
     private fun send(name: String, view: Boolean = false, clipOnly: Boolean = false, denyRead: Boolean = false) {
         val action = if (view) Intent.ACTION_VIEW else Intent.ACTION_SEND
-        val result = device.executeShellCommand(
-            "am start -W -n dev.toolbox.test/dev.toolbox.ShareFixtureSender -a $action" +
-                " --es fixture $name --ez clipOnly $clipOnly --ez denyRead $denyRead",
-        )
-        check(!result.contains("Error")) { result }
+        sendSharedFixtures(device, action, listOf(name), clipOnly, denyRead)
     }
 
     private fun waitFor(matcher: SemanticsMatcher) = compose.waitUntil(20_000) {
@@ -98,7 +104,13 @@ class SharedFileWorkflowTest {
             assertTrue("Open $mime", offered(Intent(Intent.ACTION_VIEW).setDataAndType(file, mime)))
         }
         assertFalse(offered(Intent(Intent.ACTION_SEND).setType("text/plain")))
-        assertFalse(offered(Intent(Intent.ACTION_SEND_MULTIPLE).setType("image/jpeg")))
+        for (mime in listOf("application/pdf", "image/jpeg", "image/*", "video/*", "video/mp4", "video/x-matroska",
+            "audio/*", "audio/mpeg", "application/ogg")) {
+            assertTrue("Share multiple $mime", offered(Intent(Intent.ACTION_SEND_MULTIPLE).setType(mime)))
+        }
+        for (mime in listOf("text/plain", "application/zip", "application/octet-stream")) {
+            assertFalse("Share multiple $mime", offered(Intent(Intent.ACTION_SEND_MULTIPLE).setType(mime)))
+        }
         assertFalse(offered(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("https://example.org/file.pdf"), "application/pdf")))
     }
 

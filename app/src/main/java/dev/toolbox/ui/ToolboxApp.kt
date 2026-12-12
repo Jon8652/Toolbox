@@ -59,6 +59,9 @@ import dev.toolbox.core.processing.PdfOperation
 import dev.toolbox.feature.media.MEDIA_ANNOTATE_SCAN
 import dev.toolbox.feature.media.MEDIA_BATCH_WATERMARK
 
+// Keep the saved-state key used for the original Blur shortcut.
+private const val SHARED_IMAGE_MODE = "sharedImageAdjustment"
+
 private enum class Destination(val route: String, val label: String, val icon: Symbol) {
     HOME("home", "Tools", Symbol.GRID),
     HISTORY("history", "History", Symbol.HISTORY),
@@ -69,8 +72,8 @@ private enum class Destination(val route: String, val label: String, val icon: S
 internal fun ToolboxApp(
     model: ToolboxViewModel,
     settings: SettingsModel,
-    sharedFile: SharedFile?,
-    onSharedFileHandled: (SharedFile) -> Unit,
+    sharedFiles: List<SharedFile>?,
+    onShareHandled: (List<SharedFile>) -> Unit,
 ) {
     val activity = LocalActivity.current as ComponentActivity
     val preferences by settings.state.collectAsStateWithLifecycle()
@@ -84,9 +87,14 @@ internal fun ToolboxApp(
         }
     }
 
-    fun openTool(kind: String, groupId: String = ToolCatalog.primaryGroup(kind).id, fromShare: Boolean = false) {
+    fun openTool(kind: String, groupId: String = ToolCatalog.primaryGroup(kind).id, fromShare: Boolean = false, batch: SharedMediaBatch? = null) {
+        if (!preferences.enabledTool(kind)) {
+            topLevel("settings")
+            return
+        }
         settings.opened(groupId, kind)
         nav.navigate(when {
+            batch != null -> "separate/${batch.kind}"
             kind == MEDIA_BATCH_WATERMARK || kind == MEDIA_ANNOTATE_SCAN -> kind
             ConvertOperation.fromKind(kind) != null || kind in setOf("convert_batch", "convert_presets", "audio_batch", "audio_batch_tags") -> "convert/$kind"
             kind == "files_recent" -> "used-files"
@@ -130,7 +138,7 @@ internal fun ToolboxApp(
     ) { padding ->
         NavHost(nav, startDestination = "home", modifier = Modifier.fillMaxSize().padding(padding)) {
             composable("home") {
-                Dashboard(preferences.pins, { openTool(it) }, { nav.navigate("group/$it") }) { nav.navigate("settings/pins") }
+                Dashboard(preferences, { openTool(it) }, { nav.navigate("group/$it") }) { nav.navigate("settings/pins") }
             }
             composable("group/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) {
                 val group = ToolCatalog.groups.first { group -> group.id == it.arguments?.getString("id") }
@@ -138,7 +146,7 @@ internal fun ToolboxApp(
             }
             composable("work/{kind}", arguments = listOf(navArgument("kind") { type = NavType.StringType })) {
                 WorkbenchPage(requireNotNull(it.arguments?.getString("kind")), model, state,
-                    initialImageAdjustment = it.savedStateHandle.get<String>("sharedImageAdjustment")) { nav.popBackStack() }
+                    initialImageMode = it.savedStateHandle.get<String>(SHARED_IMAGE_MODE)) { nav.popBackStack() }
             }
             composable(MEDIA_BATCH_WATERMARK) {
                 WorkbenchPage(ImageOperation.BATCH.kind, model, state, batchWatermark = true) { nav.popBackStack() }
@@ -167,6 +175,10 @@ internal fun ToolboxApp(
             composable("convert/{kind}", arguments = listOf(navArgument("kind") { type = NavType.StringType })) {
                 ConvertWorkbench(requireNotNull(it.arguments?.getString("kind"))) { nav.popBackStack() }
             }
+            composable("separate/{kind}", arguments = listOf(navArgument("kind") { type = NavType.StringType })) {
+                val batch = SharedMediaBatch.entries.first { mode -> mode.kind == it.arguments?.getString("kind") }
+                ConvertWorkbench(batch.kind, batch) { nav.popBackStack() }
+            }
             composable("capture/{kind}", arguments = listOf(navArgument("kind") { type = NavType.StringType })) {
                 CaptureWorkbench(requireNotNull(it.arguments?.getString("kind"))) { nav.popBackStack() }
             }
@@ -188,7 +200,7 @@ internal fun ToolboxApp(
             composable("security_clipboard") { ClipboardPage { nav.popBackStack() } }
             composable("settings") {
                 SettingsPage(preferences, settings::setTheme, settings::setRememberLast,
-                    { nav.navigate("settings/pins") }, { nav.navigate("privacy") })
+                    { nav.navigate("settings/pins") }, { nav.navigate("privacy") }, settings::setExperimentalVideoUpscale)
             }
             composable("settings/pins") {
                 PinsPage(preferences, settings::movePin, { settings.pin(it, false) },
@@ -198,19 +210,19 @@ internal fun ToolboxApp(
             composable("privacy") { PrivacyPage({ nav.popBackStack() }) { nav.navigate("group/security") } }
         }
     }
-    if (sharedFile != null) key(sharedFile) {
+    if (sharedFiles != null) key(sharedFiles) {
         var busyMessage by remember { mutableStateOf<String?>(null) }
-        SharedFileSheet(sharedFile, busyMessage, { onSharedFileHandled(sharedFile) }) { action ->
-            if (prepareSharedAction(activity, model, sharedFile, action)) {
-                openTool(action.kind, fromShare = true)
-                action.imageAdjustment?.let { nav.currentBackStackEntry?.savedStateHandle?.set("sharedImageAdjustment", it) }
-                onSharedFileHandled(sharedFile)
+        SharedFileSheet(sharedFiles, busyMessage, { onShareHandled(sharedFiles) }) { action ->
+            if (prepareSharedAction(activity, model, sharedFiles, action)) {
+                openTool(action.kind, fromShare = true, batch = action.batch)
+                action.imageMode?.let { nav.currentBackStackEntry?.savedStateHandle?.set(SHARED_IMAGE_MODE, it) }
+                onShareHandled(sharedFiles)
             } else {
                 busyMessage = "Toolbox is preparing another file. Try again in a moment."
             }
         }
     }
-    state.error?.takeIf { sharedFile == null }?.let { message ->
+    state.error?.takeIf { sharedFiles == null }?.let { message ->
         AlertDialog(
             onDismissRequest = { model.report(null) },
             title = { Text("Couldn’t complete the action") },
@@ -271,7 +283,7 @@ internal fun LabeledIconButton(label: String, icon: Symbol, enabled: Boolean, on
 }
 
 @Composable
-private fun Dashboard(pins: List<String>, openTool: (String) -> Unit, openGroup: (String) -> Unit, editPins: () -> Unit) {
+private fun Dashboard(preferences: SettingsState, openTool: (String) -> Unit, openGroup: (String) -> Unit, editPins: () -> Unit) {
     val fontScale = LocalDensity.current.fontScale
     PageWithWidth { width ->
         item {
@@ -291,7 +303,7 @@ private fun Dashboard(pins: List<String>, openTool: (String) -> Unit, openGroup:
                 TextButton(onClick = editPins) { Text("Edit pins") }
             }
         }
-        pinnedTools(pins.mapNotNull(ToolCatalog.availableByKind::get), width, fontScale, openTool)
+        pinnedTools(preferences.visiblePins.mapNotNull(ToolCatalog.availableByKind::get), width, fontScale, openTool)
         item { SectionTitle("All tools") }
         item { GroupShortcut("All PDF tools", "Organize, mark up and protect documents.") { openGroup("pdf") } }
         item { GroupShortcut("All image tools", "Edit, annotate, scan and arrange photos.") { openGroup("image") } }
@@ -301,7 +313,8 @@ private fun Dashboard(pins: List<String>, openTool: (String) -> Unit, openGroup:
         item { GroupShortcut("All audio tools", "Record, edit, mix and export local audio.") { openGroup("audio") } }
         item { SectionTitle("Tool catalog") }
         items(ToolCatalog.groups, key = { it.id }) { group ->
-            val ready = group.tools.count { it.status == ToolStatus.AVAILABLE }
+            val tools = preferences.toolsFor(group)
+            val ready = tools.count { it.status == ToolStatus.AVAILABLE }
             Surface(onClick = { openGroup(group.id) }, shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
@@ -309,7 +322,7 @@ private fun Dashboard(pins: List<String>, openTool: (String) -> Unit, openGroup:
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(group.title, style = MaterialTheme.typography.titleMedium)
-                        Supporting(if (ready > 0) "$ready available · ${group.tools.size} listed" else "${group.tools.size} listed")
+                        Supporting(if (ready > 0) "$ready available · ${tools.size} listed" else "${tools.size} listed")
                     }
                     Mark(Symbol.RIGHT, Modifier.size(16.dp))
                 }

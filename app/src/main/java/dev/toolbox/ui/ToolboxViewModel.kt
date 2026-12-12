@@ -108,11 +108,11 @@ class ToolboxViewModel @Inject constructor(
         mutable.update { it.copy(inputs = it.inputs + (kind to files)) }
     }
 
-    internal fun useSharedSource(kind: String, source: SelectedDocument): Boolean {
+    internal fun useSharedSources(kind: String, sources: List<SelectedDocument>): Boolean {
         if (kind !in kinds) return false
         val attachment = attachmentKey(kind)
         if (attachment in fileKeys) saveSelection(attachment, emptyList())
-        saveSelection(kind, listOf(source))
+        saveSelection(kind, sources)
         report(null)
         return true
     }

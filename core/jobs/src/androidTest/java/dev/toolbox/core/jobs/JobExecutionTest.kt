@@ -246,6 +246,7 @@ class JobExecutionTest {
         val requests = ImageOperation.entries.map { operation ->
             when (operation) {
                 ImageOperation.RESIZE -> ImageOptions(operation, 20, 30)
+                ImageOperation.UPSCALE -> ImageOptions(operation, amount = 3f, mode = "pixel")
                 ImageOperation.ROTATE -> ImageOptions(operation, degrees = 180)
                 ImageOperation.FLIP -> ImageOptions(operation, axis = "vertical")
                 ImageOperation.CROP -> ImageOptions(operation, region = listOf(0f, 0.5f, 1f, 1f))
@@ -259,7 +260,7 @@ class JobExecutionTest {
                 ImageOperation.COLOR_PICKER -> ImageOptions(operation, points = "0.25,0.75")
                 ImageOperation.EXIF_EDIT -> ImageOptions(operation, value = "Artist=Personal name")
                 ImageOperation.COLLAGE -> ImageOptions(operation, width = 96, height = 64, columns = 3,
-                    placements = listOf(CollagePlacement(.22f, .53f, 1.5f), CollagePlacement(.9f, .78f, 3f)))
+                    placements = listOf(CollagePlacement(.22f, .53f, 1.5f, 1), CollagePlacement(.9f, .78f, 3f, 3)))
                 ImageOperation.CONTACT_SHEET -> ImageOptions(operation, width = 96, height = 64, columns = 3)
                 ImageOperation.BATCH -> ImageOptions(operation, mode = "rotate", degrees = 270)
                 ImageOperation.HISTOGRAM, ImageOperation.INFO, ImageOperation.EXIF_VIEW, ImageOperation.EXIF_STRIP -> ImageOptions(operation)
@@ -275,7 +276,12 @@ class JobExecutionTest {
             assertEquals(record.error, "succeeded", record.status)
             if (private == null) assertEquals(options, record.imageOptions(options.operation)) else assertNull(record.optionsJson)
             if (options.operation == ImageOperation.COLLAGE) {
-                val legacy = org.json.JSONObject(requireNotNull(record.optionsJson)).apply { remove("placements") }
+                val legacy = org.json.JSONObject(requireNotNull(record.optionsJson))
+                val placements = legacy.getJSONArray("placements")
+                for (i in 0 until placements.length()) placements.getJSONArray(i).remove(3)
+                val unrotated = options.copy(placements = options.placements.map { it.copy(quarterTurns = 0) })
+                assertEquals(unrotated, record.copy(optionsJson = legacy.toString()).imageOptions(options.operation))
+                legacy.remove("placements")
                 assertEquals(options.copy(placements = emptyList()), record.copy(optionsJson = legacy.toString()).imageOptions(options.operation))
             }
             assertEquals(options.toJobSettings(), output.readText())

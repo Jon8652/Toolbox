@@ -1,7 +1,6 @@
 package dev.toolbox.ui
 
 import android.graphics.Paint
-import android.graphics.RectF
 import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -48,6 +47,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.toolbox.core.processing.CollagePlacement
 import dev.toolbox.feature.image.ToolImagePreview
+import dev.toolbox.feature.image.drawCollagePhoto
 import kotlin.math.roundToInt
 
 internal class CollageFraming {
@@ -63,13 +63,15 @@ internal class CollageFraming {
     companion object {
         val Saver = mapSaver(
             save = { framing: CollageFraming ->
-                framing.placements.entries.associate { (uri, p) -> uri.toString() to floatArrayOf(p.x, p.y, p.zoom) }
+                framing.placements.entries.associate { (uri, p) ->
+                    uri.toString() to floatArrayOf(p.x, p.y, p.zoom, p.quarterTurns.toFloat())
+                }
             },
             restore = { saved ->
                 CollageFraming().also { framing ->
                     saved.forEach { (uri, value) ->
                         val p = value as FloatArray
-                        framing[Uri.parse(uri)] = CollagePlacement(p[0], p[1], p[2])
+                        framing[Uri.parse(uri)] = CollagePlacement(p[0], p[1], p[2], p.getOrNull(3)?.toInt() ?: 0)
                     }
                 }
             },
@@ -102,16 +104,25 @@ internal fun CollagePreview(
             }
         }
     }
-    Text("Drag a photo inside its tile. Zoom in to move it further.", style = MaterialTheme.typography.bodySmall)
+    Text("Tap a photo to adjust it, or drag it inside its tile.", style = MaterialTheme.typography.bodySmall)
     val placement = framing[active.uri]
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("${active.name} · ${(100 * placement.zoom).roundToInt()}%", Modifier.weight(1f))
+        Text("${active.name} · ${(100 * placement.zoom).roundToInt()}% · ${placement.quarterTurns * 90}°", Modifier.weight(1f))
         TextButton(onClick = { framing.remove(active.uri) }, enabled = enabled && placement != CollagePlacement()) {
             Text("Reset framing")
         }
     }
+    val canAdjust = enabled && images[active.uri] != null
+    Row {
+        TextButton(onClick = { framing[active.uri] = framing[active.uri].rotated(clockwise = false) }, enabled = canAdjust) {
+            Text("Rotate left")
+        }
+        TextButton(onClick = { framing[active.uri] = framing[active.uri].rotated(clockwise = true) }, enabled = canAdjust) {
+            Text("Rotate right")
+        }
+    }
     Slider(value = placement.zoom, onValueChange = { framing[active.uri] = placement.copy(zoom = it) },
-        valueRange = 1f..4f, enabled = enabled && images[active.uri] != null,
+        valueRange = 1f..4f, enabled = canAdjust,
         modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Photo zoom" })
     if (images.containsKey(active.uri) && images[active.uri] == null) {
         Text("Preview unavailable for ${active.name}.", style = MaterialTheme.typography.bodySmall)
@@ -163,9 +174,8 @@ private fun CollageCell(
         }
     ) {
         if (image != null && size.width > 0f && size.height > 0f) {
-            val frame = placement.frame(image.sourceWidth, image.sourceHeight, size.width, size.height)
-            val rect = RectF(frame.left, frame.top, frame.left + frame.width, frame.top + frame.height)
-            drawContext.canvas.nativeCanvas.drawBitmap(image.bitmap, null, rect, paint)
+            drawContext.canvas.nativeCanvas.drawCollagePhoto(image.bitmap, image.sourceWidth, image.sourceHeight,
+                size.width, size.height, placement, paint)
         }
     }
 }

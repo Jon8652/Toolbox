@@ -25,6 +25,7 @@ val VideoOperation.description: String get() = when (this) {
     VideoOperation.COMPRESS -> "Choose a video bitrate. Large phone videos fit within 1920 × 1080 in their display orientation. The first AAC soundtrack is kept."
     VideoOperation.CONVERT -> "Export MPEG-4 Part 2 video in an MP4 or Matroska container."
     VideoOperation.RESOLUTION -> "Set the output width and height in pixels."
+    VideoOperation.UPSCALE -> "Double the displayed width and height using Lanczos resampling. Re-encoding long videos can take several minutes."
     VideoOperation.BITRATE -> "Set the encoder’s target video bitrate in kilobits per second."
     VideoOperation.FRAME_RATE -> "Write a constant frame rate, dropping or duplicating frames."
     VideoOperation.GIF -> "Make a silent animation with a chosen width and frame rate."

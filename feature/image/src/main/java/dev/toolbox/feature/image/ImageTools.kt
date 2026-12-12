@@ -8,6 +8,7 @@ import dev.toolbox.core.processing.ImageOperation
 val ImageOperation.description: String
     get() = when (this) {
         ImageOperation.RESIZE -> "Resample an image to an exact width and height."
+        ImageOperation.UPSCALE -> "Enlarge a still image with smooth interpolation or sharp pixel-art edges."
         ImageOperation.ROTATE -> "Rotate a photo clockwise in quarter turns."
         ImageOperation.FLIP -> "Mirror an image horizontally or vertically."
         ImageOperation.CROP -> "Keep a rectangular region of the oriented image."

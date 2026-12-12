@@ -281,7 +281,9 @@ class AdvancedToolWorkflowTest : DocumentWorkflowFixture() {
                     val tile = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
                     try {
                         val stripe = IntArray(96) { x ->
-                            if (name == blueName || x < 32) color else if (x < 64) Color.GREEN else Color.YELLOW
+                            if (name == blueName) {
+                                if (x < 48) Color.BLUE else Color.CYAN
+                            } else if (x < 32) color else if (x < 64) Color.GREEN else Color.YELLOW
                         }
                         for (y in 0 until 96) tile.setPixels(stripe, 0, 96, 0, y, 96, 1)
                         assertTrue(tile.compress(Bitmap.CompressFormat.PNG, 100, stream))
@@ -314,6 +316,28 @@ class AdvancedToolWorkflowTest : DocumentWorkflowFixture() {
                 swipe(Offset(width * .05f, center.y), Offset(width * .95f, center.y), 500)
             }
             assertEquals(Color.RED, previewCenter())
+            val blueTile = hasContentDescription("Frame $blueName")
+            compose.onNode(page).performScrollToNode(blueTile)
+            compose.onNode(blueTile).performClick()
+            fun assertBlueTileCorner(expected: Int) {
+                compose.onNode(page).performScrollToNode(blueTile)
+                val pixels = compose.onNode(blueTile).performScrollTo().captureToImage().toPixelMap()
+                val color = pixels[pixels.width * 3 / 4, pixels.height / 4].toArgb()
+                // The active tile's Material interaction indication can tint the window capture.
+                // The two possible stripe colors differ by 255 on green. Check the saved PNG exactly below.
+                val difference = maxOf(kotlin.math.abs(Color.red(expected) - Color.red(color)),
+                    kotlin.math.abs(Color.green(expected) - Color.green(color)),
+                    kotlin.math.abs(Color.blue(expected) - Color.blue(color)))
+                assertTrue("Expected preview ${expected.toUInt().toString(16)}, saw ${color.toUInt().toString(16)}", difference <= 32)
+            }
+            click("Rotate right")
+            assertBlueTileCorner(Color.BLUE)
+            click("Rotate left")
+            assertBlueTileCorner(Color.CYAN)
+            click("Rotate right")
+            click("Reset framing")
+            assertBlueTileCorner(Color.CYAN)
+            click("Rotate right")
             val earlier = hasContentDescription("Move $blueName earlier")
             compose.onNode(page).performScrollToNode(earlier)
             compose.onNode(earlier).performClick()
@@ -331,7 +355,8 @@ class AdvancedToolWorkflowTest : DocumentWorkflowFixture() {
             try {
                 assertEquals(128, grid.width)
                 assertEquals(64, grid.height)
-                assertEquals(Color.BLUE, grid.getPixel(32,32))
+                assertEquals(Color.BLUE, grid.getPixel(48,16))
+                assertEquals(Color.CYAN, grid.getPixel(16,48))
                 // Center framing shows green. The saved red band must follow its photo after reordering.
                 assertEquals(Color.RED, grid.getPixel(96,32))
             } finally { grid.recycle() }

@@ -8,16 +8,29 @@
 
 ## Android Share and Open with
 
-Toolbox accepts one file through Android’s Share menu or a file manager’s Open with menu. Available actions depend on the reported format and the processing engines available on the device.
+Android’s **Share → Toolbox** accepts one file or a group of PDFs, photos, videos or audio files. A file manager’s **Open with → Toolbox** opens one file. Available actions depend on the reported formats and the processing engines available on the device.
 
 | Shared file | Actions |
 | --- | --- |
-| Photo | Convert to PDF, resize or blur. JPEG and PNG also offer compression. See the [still image formats](#still-image-formats) for codec and API limits. |
+| 2–32 PDFs | **Merge PDFs** creates one PDF. The page order within each source is preserved. Up to 2,000 pages total and less than 2 GiB of combined input. |
+| 2–16 photos | **Compress photos** exports one ZIP with a numbered JPEG for each photo. Quality defaults to 85 and can be set from 1–100. Each image keeps its displayed dimensions unless the decoder needs to sample it to fit memory. JPEG uses white for transparent pixels. [Still image formats](#still-image-formats) |
+| 2–16 photos | **Make a collage** exports one PNG. Adjust the grid, then rotate, drag or zoom each photo within its tile. |
+| 2–16 photos | **Images to PDF** creates one PDF with one photo per page. |
+| 2–8 videos | **Merge videos** joins supported MP4 or MKV clips in the editor’s order and saves one MP4. Later clips fit the first clip’s display size and frame rate. The joined timeline can be up to 30 minutes. [Video formats and limits](#video-support-matrix) |
+| 2–8 audio files | **Merge audio** plays the tracks one after another in the editor’s order. WAV is the default output. FLAC, M4A (AAC) and Ogg Vorbis are also available. [Audio formats and limits](#audio-support-matrix) |
+| 2–8 audio files | **Mix tracks** starts all tracks together at equal gain and ends with the longest track. It offers the same output formats as **Merge audio**. |
+| 2–16 videos | **Compress videos** writes a separate MP4 for each source. Use the automatic bitrate per clip or choose a common target. **Convert videos** writes one MP4 or MKV per clip. |
+| 2–16 audio files | **Compress audio files** writes individual AAC/M4A or FLAC files. **Convert audio files** writes individual WAV, FLAC, AAC/M4A or Ogg Vorbis files. |
+| Photo | Convert to PDF, resize, upscale or blur. JPEG and PNG also offer compression. See the [still image formats](#still-image-formats) for codec and API limits. |
 | PDF | Sign, compress, merge with more PDFs or export selectable text to Markdown. |
 | MP4 or MKV video | Trim, compress or create a storyboard. MP4 also offers muting. The [video limits](#video-support-matrix) apply to the tracks inside the file. |
 | MP3, AAC, FLAC, PCM WAV or Ogg Vorbis audio | Trim, compress, convert or create a ringtone. See the [audio limits](#audio-support-matrix) for containers and channels. |
 
-The sender must grant read access to a local Android content URI. A web link, chat message or multi-file selection cannot open a tool through this entry point. Sharing selects the input. Processing starts when the user saves an output in the editor.
+Toolbox starts with the order supplied by the sending app. You can reorder files in the editor before saving. Formats within one group can differ, such as a WAV and a FLAC for an audio merge. Selections spanning different groups, web links and chat text are unsupported. Each file needs its own readable Android content URI. Export starts when you choose an output.
+
+Separate-file batches use one user-selected local folder. Each source is queued as an individual foreground job with its own output, progress, cancellation and history. A failed or cancelled job can leave an empty destination in the selected folder. Compression size depends on the source and encoder settings. [1.6.0 verification](verification.md#version-160)
+
+The seven original multi-file share actions passed end-to-end tests on Android 15 using temporary read access from a separate app. For video merge, audio merge and audio mix, the tests checked the exported media for playback order, timing or overlapping samples. [1.5.2 verification](verification.md#version-152) · [PDF and photo checks](verification.md#version-151)
 
 ## PDF support matrix
 
@@ -73,6 +86,7 @@ Resize starts at the selected photo’s displayed width and height, including or
 | Operation | Output | Behavior and limits |
 | --- | --- | --- |
 | Compress an image | JPEG | Accepts JPEG or static PNG. Quality 1–100. Transparent pixels are composited onto white. |
+| Upscale image | PNG | Enlarge both dimensions by 2×, 3× or 4×. Smooth uses bilinear interpolation. Pixel art uses nearest neighbor. Supports displayed orientation and transparency. Output is limited to 64 million pixels and 32,768 px per side. Available source resolution depends on device memory. [How upscaling works](development.md#enlarge-a-photo-or-video) |
 | Resize image | PNG | Bilinear resampling to the specified width and height, including enlargement. Up to 8,192 pixels per side and 8 MP. Lock aspect ratio links both fields to the source proportions, rounded to the nearest pixel. Turn it off to stretch the image. |
 | Rotate image | PNG | Rotate clockwise by 90°, 180° or 270°. |
 | Flip image | PNG | Mirror horizontally or vertically. |
@@ -92,7 +106,7 @@ Resize starts at the selected photo’s displayed width and height, including or
 | View EXIF | UTF-8 report | Export selected descriptive, camera, date, exposure, orientation and GPS tags. Values are limited to 1,024 characters. |
 | Edit EXIF | Source JPEG, PNG or WebP | Preserve image data while setting or clearing Artist, Copyright, ImageDescription, Make, Model and DateTimeOriginal. Use one assignment per line, printable ASCII, up to 1,024 characters per field. Dates use `YYYY:MM:DD HH:MM:SS`. WebP editing is limited to one sixth of available Java heap after reserving 8 MiB. |
 | Strip EXIF | PNG | Export oriented pixels to a fresh PNG, omitting source metadata, GPS tags and thumbnails. |
-| Make a collage | PNG | Arrange 2–16 images in order. Drag each photo in its own tile, select a photo to zoom from 1× to 4×, or reset its framing. The preview and PNG use the same crop. Framing follows the photo when reordered. Choose 1–8 columns, tile dimensions (32–1,024 px) and a background color. |
+| Make a collage | PNG | Arrange 2–16 images in order. Drag each photo in its own tile, select a photo to rotate it left or right in 90° steps, zoom from 1× to 4×, or reset its framing. The preview and PNG use the same crop. Framing follows the photo when reordered. Choose 1–8 columns, tile dimensions (32–1,024 px) and a background color. |
 | Make a contact sheet | PNG | Fit 2–16 images inside tiles with numbered footers. Uses the same grid controls. Both grid tools limit output to 8 MP or the device budget, whichever is lower. |
 | Batch process images | ZIP | Resize, rotate, convert or watermark 1–16 ordered images with common settings. Batch resize can lock the common output dimensions to the first photo’s aspect ratio. ZIP entries have numbered names. Combined exported image data is limited to less than 4 GiB. |
 
@@ -155,6 +169,7 @@ FFmpeg workflows support 64-bit ARM and x86. Video jobs stream local files withi
 | Rotate or flip video | MP4 | Rotate 90° clockwise or counterclockwise, rotate 180°, or flip horizontally or vertically. |
 | Compress video | MP4 | Starts at 60% of the estimated source picture bitrate, scaled down further if fewer pixels will be encoded. The target is editable. Actual size depends on the content, duration and soundtrack. |
 | Convert video format | MP4 or MKV | Re-encode a supported input to the selected container. |
+| Upscale video (experimental) | MP4 | Opt in under Settings. Double the displayed width and height using Lanczos resampling, up to 2,048 pixels per side and 2.1 MP output. Uses the existing video editor’s 30-minute limit, frame-rate handling and optional AAC soundtrack. For intermediate sizes, such as 1280 × 720 to 1920 × 1080, use **Change video resolution** with the aspect ratio locked. |
 | Change video resolution | MP4 | Lock aspect ratio starts enabled for readable source dimensions. Editing either side updates the other using the displayed orientation, rounded to the nearest even pixel. Unlock to enter independent even dimensions. |
 | Change video bitrate | MP4 | Starts at the estimated source picture bitrate, clamped to 64–20,000 kb/s. Short clips may differ substantially from the requested average. |
 | Change frame rate | MP4 | Drop or repeat frames for a constant output rate of 1–60 fps. |
@@ -297,7 +312,7 @@ Open **Advanced Media & Creation** from Tools. Its file pickers, controls and ou
 | Operation | Output | Behavior and limits |
 | --- | --- | --- |
 | Scan a document | PNG | Mark four corners on a photo. The scanner straightens the page and exports it in grayscale. |
-| Make a collage | PNG | Arrange 2–16 photos in a grid. Drag and zoom each photo in its tile. The first photo supplies the initial tile shape. |
+| Make a collage | PNG | Arrange 2–16 photos in a grid. Rotate, drag and zoom each photo in its tile. The first photo supplies the initial tile shape. |
 | Create a montage | MP4 | Join the opening excerpts of 2–8 selected videos in order. |
 | Create or edit subtitles | SRT or WebVTT | Type cues or import UTF-8 subtitles. Edit start/end times and text, then save. |
 | Burn in subtitles | MP4 | Paint up to 24 nonoverlapping SRT or WebVTT cues into the video frames. |
@@ -332,6 +347,6 @@ PDFBox-Android is the requested Android port. Its pinned release tracks Apache P
 
 ### Native libraries and size
 
-The Toolbox 1.5.0 download is **21,581,938 bytes (20.58 MiB)**. The universal debug APK is 37.19 MiB and the R8-optimized unsigned APK is 20.55 MiB. Installed size varies by device. Run `./gradlew :app:assembleRelease` to build the optimized artifact in `app/build/outputs/apk/release/`. Distribution requires signing with the publisher’s release key.
+The signed Toolbox 1.6.0 APK is **21,590,130 bytes (20.59 MiB)**. The universal debug APK is 37.19 MiB and the R8-optimized unsigned APK is 20.56 MiB. Installed size varies by device. Run `./gradlew :app:assembleRelease` to build the optimized artifact in `app/build/outputs/apk/release/`. Distribution requires signing with the publisher’s release key.
 
 FFmpegKit Min 8.1.9 bundles FFmpeg n8.1.3 for arm64-v8a and x86_64. The AAR is 16.35 MiB. Its 20 shared libraries occupy 36.51 MiB uncompressed across both ABIs. APKs compress these libraries and Android extracts the installed ABI at install time. See the measured binary inventory for the available encoders, decoders, muxers and demuxers. General-purpose archive libraries contribute zero bytes. The ZIP exports use the platform writer. AndroidX HeifWriter delegates HEIC encoding to the device. [FFmpeg capability inventory](../feature/video/FFMPEG-CAPABILITIES.md) · [HeifWriter release notes](https://developer.android.com/jetpack/androidx/releases/heifwriter)

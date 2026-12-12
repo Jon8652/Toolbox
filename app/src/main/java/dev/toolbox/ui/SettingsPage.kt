@@ -36,7 +36,7 @@ internal val ToolEntry.pinTitle: String get() = if (kind == "image") "Compress i
 
 @Composable
 internal fun SettingsPage(state: SettingsState, theme: (ThemeMode) -> Unit, rememberLast: (Boolean) -> Unit,
-    editPins: () -> Unit, privacy: () -> Unit) {
+    editPins: () -> Unit, privacy: () -> Unit, setExperimentalVideoUpscale: (Boolean) -> Unit) {
     Page {
         item { Heading("Settings") }
         item { SectionTitle("Appearance") }
@@ -72,13 +72,29 @@ internal fun SettingsPage(state: SettingsState, theme: (ThemeMode) -> Unit, reme
             }
         }
         item { GroupShortcut("Privacy", "Review file access and on-device processing.", privacy) }
+        if (dev.toolbox.core.processing.VideoOperation.UPSCALE.kind in ToolCatalog.availableByKind) {
+            item { SectionTitle("Experimental features") }
+            item {
+                Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(16.dp)) {
+                    Row(Modifier.fillMaxWidth().toggleable(state.experimentalVideoUpscale, role = Role.Switch,
+                        onValueChange = setExperimentalVideoUpscale).padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Video upscaling", style = MaterialTheme.typography.titleMedium)
+                            Supporting("Show a 2× upscaler in Video tools. Longer clips take more time and storage.")
+                        }
+                        Switch(checked = state.experimentalVideoUpscale, onCheckedChange = null)
+                    }
+                }
+            }
+        }
     }
 }
 
 @Composable
 internal fun PinsPage(state: SettingsState, move: (String, Int) -> Unit, remove: (String) -> Unit,
     add: () -> Unit, back: () -> Unit) {
-    val pinned = state.pins.mapNotNull(ToolCatalog.availableByKind::get)
+    val pinned = state.visiblePins.mapNotNull(ToolCatalog.availableByKind::get)
     Page {
         item { Heading("Pinned tools", back = back) }
         item { Button(onClick = add) { Text("Add tools") } }
@@ -102,10 +118,10 @@ internal fun PinsPage(state: SettingsState, move: (String, Int) -> Unit, remove:
 @Composable
 internal fun AddPinsPage(state: SettingsState, pin: (String, Boolean) -> Unit, back: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
-    val categories = remember {
-        ToolCatalog.availableByKind.values.groupBy { tool -> ToolCatalog.primaryGroup(requireNotNull(tool.kind)) }
+    val categories = remember(state.experimentalVideoUpscale) {
+        ToolCatalog.availableByKind.filterKeys(state::enabledTool).values.groupBy { tool -> ToolCatalog.primaryGroup(requireNotNull(tool.kind)) }
     }
-    val matches = remember(query) {
+    val matches = remember(query, categories) {
         val search = query.trim()
         categories.mapValues { (group, tools) ->
             if (group.title.contains(search, ignoreCase = true)) tools

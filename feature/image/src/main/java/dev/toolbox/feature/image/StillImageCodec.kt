@@ -35,7 +35,10 @@ data class ToolImagePreview(val bitmap: Bitmap, val sourceWidth: Int, val source
 internal suspend fun decodeStill(input: File, allowSampling: Boolean, maxEdge: Int = 8192): Bitmap =
     decodeOriented(input, allowSampling, maxEdge).bitmap
 
-private suspend fun decodeOriented(input: File, allowSampling: Boolean, maxEdge: Int): ToolImagePreview {
+internal suspend fun decodeUpscaleSource(input: File, factor: Int): Bitmap =
+    decodeOriented(input, false, 32_768, factor).bitmap
+
+private suspend fun decodeOriented(input: File, allowSampling: Boolean, maxEdge: Int, upscaleFactor: Int? = null): ToolImagePreview {
     require(input.isFile && input.length() in 1..ProcessingLimits.IMAGE_BYTES) { "Choose a nonempty image smaller than 2 GiB." }
     val job = currentCoroutineContext()
     job.ensureActive()
@@ -45,6 +48,10 @@ private suspend fun decodeOriented(input: File, allowSampling: Boolean, maxEdge:
     fun sample(width: Int, height: Int): Int {
         sourceWidth = width
         sourceHeight = height
+        if (upscaleFactor != null) {
+            upscaledImageDimensions(width, height, upscaleFactor)
+            return 1
+        }
         var factor = imageSampleSize(width, height, Runtime.getRuntime().maxMemory())
         require(allowSampling || factor == 1) { "The image exceeds this device’s editing budget. Resize it first." }
         while ((maxOf(width, height).toLong() + factor - 1) / factor > maxEdge) factor *= 2

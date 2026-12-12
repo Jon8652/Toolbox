@@ -72,15 +72,17 @@ private fun sourceTypes(options: ConvertOptions): List<String> {
 }
 
 @Composable
-internal fun ConvertWorkbench(kind: String, back: () -> Unit) {
+internal fun ConvertWorkbench(kind: String, sharedBatch: SharedMediaBatch? = null, back: () -> Unit) {
     val context = LocalContext.current
     val activity = LocalActivity.current as ComponentActivity
-    val model: ConvertModel = viewModel(viewModelStoreOwner = activity, key = kind)
-    LaunchedEffect(kind) { model.open(kind) }
+    val model: ConvertModel = viewModel(viewModelStoreOwner = activity, key = sharedBatch?.editorKey ?: kind)
+    LaunchedEffect(kind) { model.open(sharedBatch?.fileOptions?.kind ?: kind) }
     val state by model.state.collectAsStateWithLifecycle()
     val options = state.options ?: return
     val operation = options.operation
-    val batch = kind in setOf("convert_batch", "audio_batch", "audio_batch_tags")
+    val batch = sharedBatch != null || kind in setOf("convert_batch", "audio_batch", "audio_batch_tags")
+    val compressVideo = sharedBatch == SharedMediaBatch.COMPRESS_VIDEOS
+    var videoBitrate by rememberSaveable { mutableStateOf<Int?>(null) }
     val manager = kind == "convert_presets"
     val limit = if (batch) CONVERT_BATCH_LIMIT else operation.maxInputs
     val permitted = remember(kind,operation) {
@@ -108,7 +110,7 @@ internal fun ConvertWorkbench(kind: String, back: () -> Unit) {
         try { launch() } catch (_: ActivityNotFoundException) { model.report("The system file picker is unavailable.") }
     }
     fun save(inFolder: Boolean) {
-        if (inFolder) folder?.let { model.submit(null, Uri.parse(it), batch, kind) }
+        if (inFolder) folder?.let { model.submit(null, Uri.parse(it), batch, kind, videoBitrate) }
         else picker { output.launch(options.outputName) }
     }
     fun canNotify(): Boolean {
@@ -129,7 +131,7 @@ internal fun ConvertWorkbench(kind: String, back: () -> Unit) {
     val ready = enabled && invalid == null && allowedConversion(operation) && state.files.size in operation.minInputs..limit
     var presetName by rememberSaveable { mutableStateOf("") }
     Page {
-        item { Heading(when (kind) {
+        item { Heading(sharedBatch?.title ?: when (kind) {
             "audio_batch" -> "Batch audio conversion"
             "audio_batch_tags" -> "Batch MP3 tags"
             "convert_batch" -> "Batch conversion queue"
@@ -139,7 +141,11 @@ internal fun ConvertWorkbench(kind: String, back: () -> Unit) {
         if (permitted.size > 1) item {
             ConversionChoice("Conversion", operation, permitted, enabled, { it.title }) { model.change(ConvertOptions(it)) }
         }
-        item { ConversionSettings(options, enabled, model::change) }
+        if (compressVideo) item {
+            ConversionChoice("Video bitrate", videoBitrate, listOf(null, 256, 512, 1000, 2000, 4000), enabled,
+                { it?.let { rate -> "$rate kb/s" } ?: "Automatic per clip" }) { videoBitrate = it }
+            Supporting("Each clip is saved as an MP4.")
+        } else item { ConversionSettings(options, enabled, model::change) }
         if (operation.privateDraft) item {
             AudioCompanionSettings(options, enabled, model::change, state.files.singleOrNull()?.uri)
         }
@@ -175,7 +181,9 @@ internal fun ConvertWorkbench(kind: String, back: () -> Unit) {
                     Text(if (folder == null) "Choose output folder…" else "Change output folder…")
                 }
                 if (folder != null) {
-                    Button({ start(true) }, enabled = ready) { Text(if (batch) "Queue conversions" else "Save in folder") }
+                    Button({ start(true) }, enabled = ready) {
+                        Text(when { sharedBatch != null -> "Save files separately"; batch -> "Queue conversions"; else -> "Save in folder" })
+                    }
                     TextButton(model::forgetFolder, enabled = enabled) { Text("Forget folder") }
                 }
             }
@@ -198,7 +206,7 @@ internal fun ConvertWorkbench(kind: String, back: () -> Unit) {
             }
         }
         state.message?.let { message -> item { Supporting(message) } }
-        if (!operation.privateDraft) item {
+        if (!operation.privateDraft && !compressVideo) item {
             SectionTitle("Presets")
             OutlinedTextField(presetName, { if (it.length <= 64) presetName = it }, Modifier.fillMaxWidth(),
                 enabled = enabled, label = { Text("Preset name") }, singleLine = true)
@@ -209,7 +217,7 @@ internal fun ConvertWorkbench(kind: String, back: () -> Unit) {
         val compatible = presets.filter { p -> runCatching {
             org.json.JSONObject(p.settingsJson).getString("kind") in permitted.map { it.kind }
         }.getOrDefault(false) }
-        itemsIndexed(compatible, key = { _, preset -> preset.id }) { _, preset ->
+        itemsIndexed(if (compressVideo) emptyList() else compatible, key = { _, preset -> preset.id }) { _, preset ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(preset.name, Modifier.weight(1f))
                 TextButton(

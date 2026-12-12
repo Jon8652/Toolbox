@@ -10,6 +10,7 @@ import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolEntry
 import dev.toolbox.core.catalog.ToolGroup
 import dev.toolbox.core.catalog.ToolStatus
+import dev.toolbox.core.processing.VideoOperation
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,11 +30,16 @@ internal data class SettingsState(
     val pins: List<String>,
     val rememberLast: Boolean,
     val lastUsed: Map<String, String>,
+    val experimentalVideoUpscale: Boolean = false,
 ) {
+    fun enabledTool(kind: String) = experimentalVideoUpscale || kind != VideoOperation.UPSCALE.kind
+    val visiblePins get() = pins.filter(::enabledTool)
+
     fun toolsFor(group: ToolGroup): List<ToolEntry> {
-        val last = lastUsed[group.id]?.takeIf { rememberLast } ?: return group.tools
-        val recent = group.tools.firstOrNull { it.kind == last && it.status == ToolStatus.AVAILABLE } ?: return group.tools
-        return listOf(recent) + group.tools.filterNot { it == recent }
+        val tools = if (experimentalVideoUpscale) group.tools else group.tools.filterNot { it.title == VideoOperation.UPSCALE.title }
+        val last = lastUsed[group.id]?.takeIf { rememberLast } ?: return tools
+        val recent = tools.firstOrNull { it.kind == last && it.status == ToolStatus.AVAILABLE } ?: return tools
+        return listOf(recent) + tools.filterNot { it == recent }
     }
 }
 
@@ -55,6 +61,7 @@ internal class SettingsModel @Inject constructor(@param:ApplicationContext conte
             theme = ThemeMode.entries.firstOrNull { it.name == theme } ?: ThemeMode.SYSTEM,
             pins = store.getString("pins", "pdf,image").orEmpty().split(',').filter(String::isNotBlank).distinct(),
             rememberLast = rememberLast,
+            experimentalVideoUpscale = store.getBoolean("experimental_video_upscale", false),
             lastUsed = if (rememberLast) ToolCatalog.groups.mapNotNull { group ->
                 store.getString("recent_${group.id}", null)?.let { group.id to it }
             }.toMap() else emptyMap(),
@@ -64,6 +71,11 @@ internal class SettingsModel @Inject constructor(@param:ApplicationContext conte
     @MainThread
     fun setTheme(theme: ThemeMode) {
         store.edit().putString("theme", theme.name).apply()
+    }
+
+    @MainThread
+    fun setExperimentalVideoUpscale(enabled: Boolean) {
+        store.edit().putBoolean("experimental_video_upscale", enabled).apply()
     }
 
     @MainThread
@@ -78,7 +90,7 @@ internal class SettingsModel @Inject constructor(@param:ApplicationContext conte
         val pins = mutable.value.pins.toMutableList()
         val index = pins.indexOf(kind)
         if (index < 0 || kind !in ToolCatalog.availableByKind || direction !in listOf(-1, 1)) return
-        val visible = pins.filter { it in ToolCatalog.availableByKind }
+        val visible = mutable.value.visiblePins.filter { it in ToolCatalog.availableByKind }
         val next = visible.getOrNull(visible.indexOf(kind) + direction) ?: return
         val other = pins.indexOf(next)
         pins[index] = pins[other]

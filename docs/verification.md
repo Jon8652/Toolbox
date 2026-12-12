@@ -1,5 +1,72 @@
 # Verification
 
+## Version 1.6.0
+
+The signed APK upgraded 1.5.2 in place on the Android 15 x86_64 emulator. The first-install timestamp was preserved, and the installed APK matched the distribution file by SHA-256. The signing certificate also matches the public 1.5.0 release.
+
+All **285 Android tests** in the app (115), image (45), video (49), audio (32), conversion (17), and foreground-job and storage (27) suites passed. The JVM suites passed **132 tests**. Android lint reported zero errors and 30 warnings. The signed manifest contains neither internet nor broad storage permissions.
+
+| Artifact | Value |
+| --- | --- |
+| Android version name / code | 1.6.0 / 19 |
+| APK size | 21,590,130 bytes (20.59 MiB) |
+| SHA-256 | `6dc9c676eff37c044b75f7147180574dcb58bab0ec5c314ede515f0fb26467bc` |
+
+Independent checks shared files from a separate app into the signed release and decoded what Android’s system picker saved.
+
+| Signed release export | Decoded result |
+| --- | --- |
+| Upscale image | The 2× smooth result was a 64 × 64 PNG and matched a bilinear reference. The 3× pixel-art result was a 96 × 96 PNG with exact replicated colors. |
+| Make a collage | All four colors in the first tile moved to their expected positions after rotation. The adjacent tile retained its original framing in the 64 × 32 PNG. |
+| Convert audio files | A single folder selection produced two distinct, individually playable WAVs. All 32,000 samples from the FLAC source and all 8,000 samples from the shorter WAV source matched exactly. |
+| Upscale video (experimental) | Enabling the setting exposed the tool. The signed APK enlarged a 96 × 64 clip to 192 × 128. All 20 decoded frames appeared in the original order at 10 fps, and the AAC track retained the 440 Hz tone in both halves. |
+
+The video engine enlarged a 960 × 540 motion clip to 1920 × 1080 in 234 ms on the x86_64 emulator. All 60 output frame timestamps matched the input. This times the local engine call, including its output check. Phone performance, SAF copies, clip length and content can change the end-to-end time. A separate test checked a silent clip and a clip with an AAC soundtrack. [Video engine tests](../feature/video/src/androidTest/java/dev/toolbox/feature/video/VideoEditsTest.kt)
+
+The image tests checked 2×, 3× and 4× pixel replication, smooth color transitions across strip boundaries, alpha, EXIF orientation, cancellation and a 12-megapixel output decoded down to its last pixel. Collage tests exercised all four quarter-turn orientations in rectangular tiles. [Upscaling tests](../feature/image/src/androidTest/java/dev/toolbox/feature/image/ImageUpscaleTest.kt) · [Collage tests](../feature/image/src/androidTest/java/dev/toolbox/feature/image/ImageCollectionTest.kt)
+
+| Separate-file share action | Android workflow checks |
+| --- | --- |
+| Compress videos | Two independently decodable MP4s from clips of different dimensions. The tests exercised automatic bitrate after activity recreation and a common 512 kb/s target. |
+| Convert videos | Two Matroska files with the expected container headers, picture dimensions, durations and frame colors. |
+| Compress audio files | Two playable AAC/M4A outputs at the expected durations. A second export used lossless FLAC level 2 and checked the PCM checksums for both sources. |
+| Convert audio files | Two playable FLAC outputs in the selected folder. The independent signed-release WAV check is recorded above. |
+
+Cancelling the folder picker kept the input list and started zero jobs. With a malformed audio source, the valid sibling still exported. The engine suites also exercised MP4 and Matroska video and WAV, FLAC, AAC/M4A and Ogg Vorbis audio. [Separate-file workflow tests](../app/src/androidTest/java/dev/toolbox/SharedMediaBatchWorkflowTest.kt) · [Audio format tests](../feature/audio/src/androidTest/java/dev/toolbox/feature/audio/AudioFileProcessorTest.kt)
+
+## Version 1.5.2
+
+All 25 Android sharing tests passed. A separate app shared ordered content URIs with temporary read grants. Each media action opened the corresponding editor and saved through the system picker. The suite also covered the eight-file limit, mixed selections, and the existing PDF, photo and single-file workflows. [Multi-file exports](../app/src/androidTest/java/dev/toolbox/MultiShareWorkflowTest.kt) · [Action selection](../app/src/androidTest/java/dev/toolbox/SharedActionsTest.kt)
+
+Three additional Android engine tests verified merging videos of different dimensions and audio layouts, joining tracks with different sample rates, and mixing through the longest track’s tail. The processing, audio and conversion modules passed 23 JVM tests. App lint reported zero errors and 29 warnings. [Video engine test](../feature/video/src/androidTest/java/dev/toolbox/feature/video/VideoEditsTest.kt) · [Audio engine tests](../feature/audio/src/androidTest/java/dev/toolbox/feature/audio/AudioFileProcessorTest.kt)
+
+The signed local APK upgraded Toolbox 1.5.1 in place on Android 15 (API 35). The first-install timestamp was preserved. Android reported version 1.5.2, version code 18, and the installed APK matched the distribution file by SHA-256.
+
+The three media actions were repeated on that signed APK. The system picker saved each result to Downloads for independent decoding.
+
+| Share action | Result from the signed APK |
+| --- | --- |
+| Merge videos | The 3.5-second MP4 decoded to 35 MPEG-4 Part 2 frames at 96 × 64 with an AAC soundtrack. The chart appeared first, followed by the blue clip padded to the first clip’s canvas. |
+| Merge audio | The 1.25-second mono WAV contained all 40,000 samples from the FLAC and WAV inputs in order. Every sample matched. |
+| Mix tracks | The 1-second mono WAV contained 32,000 samples. Both inputs played together for the first quarter-second, then the longer track continued alone at the same gain. Every sample was within 0.5 of the expected 16-bit PCM value. |
+
+The APK is 21,586,034 bytes. Its SHA-256 is `ba6b87cbda0c20e882d455b0c91df94bf9916a65c054a0617e9146ca372395af`.
+
+## Version 1.5.1
+
+All four multi-file actions passed on Android 15. A separate test app shared two documents with temporary URI grants, and each test saved the result through Android’s system picker. [Multi-file share tests](../app/src/androidTest/java/dev/toolbox/MultiShareWorkflowTest.kt)
+
+| Export | What the test verified |
+| --- | --- |
+| Merge PDFs | The receiver kept the selection through activity recreation. The output contained the expected page count and source text in order. |
+| Compress photos | The ZIP held two numbered JPEGs in share order. Each decoded with its original dimensions and expected center color. |
+| Make a collage | The PNG had the first photo in the left tile and the second in the right tile. |
+| Images to PDF | The PDF had two pages. Rendering each page showed the corresponding photo in order. |
+
+The share suites passed 20 Android tests, including single-file regressions, mixed selections, app lock and grant validation. The image engine passed 39 Android tests, and the processing, image and conversion modules passed 28 JVM tests. App lint reported zero errors and 29 warnings.
+
+An independent check installed the signed 1.5.1 APK and verified its SHA-256 on the device. Sharing a JPEG and a PNG into **Compress photos** produced a ZIP whose two JPEGs Pillow decoded at 29 × 41 and 48 × 32 pixels, in that order.
+
 ## Version 1.5.0
 
 The Android 15 emulator passed 23 app tests and 27 foreground-job and storage tests. The 11 sharing-specific tests covered system intent resolution, temporary grants, app lock, activity recreation, opening a second file in the same tool, the blur preset and a 48 × 32 JPEG export. A separate fixture app supplied the files. The other app tests exercised the existing picker, PDF and launcher paths. App lint reported zero errors and 29 warnings. [Sharing workflows](../app/src/androidTest/java/dev/toolbox/SharedFileWorkflowTest.kt) · [Intent validation](../app/src/androidTest/java/dev/toolbox/SharedIntakeTest.kt) · [Available actions](../app/src/androidTest/java/dev/toolbox/SharedActionsTest.kt)

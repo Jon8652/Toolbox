@@ -17,6 +17,9 @@ import dev.toolbox.core.jobs.decodeConvertSettings
 import dev.toolbox.core.jobs.toJobSettings
 import dev.toolbox.core.processing.ConvertOperation
 import dev.toolbox.core.processing.ConvertOptions
+import dev.toolbox.core.processing.VideoOperation
+import dev.toolbox.core.processing.VideoOptions
+import dev.toolbox.feature.video.readVideoSourceProperties
 import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -87,11 +90,13 @@ internal class ConvertModel @Inject constructor(
         mutable.update { it.copy(files = files) }
     }
 
-    fun useSharedSource(operation: ConvertOperation, source: SelectedDocument): Boolean {
+    fun useSharedSources(operation: ConvertOperation, sources: List<SelectedDocument>): Boolean {
         if (state.value.busy) return false
         open(operation.kind)
         change(ConvertOptions(operation))
-        setFiles(listOf(source))
+        saved["jobs"] = arrayListOf<String>()
+        mutable.update { it.copy(submitted = emptyList()) }
+        setFiles(sources)
         return true
     }
 
@@ -151,7 +156,7 @@ internal class ConvertModel @Inject constructor(
 
     fun deletePreset(preset: Preset) = runOperation { dao.deletePreset(preset.id, PRESET_GROUP) }
 
-    fun submit(picked: DocumentSelection?, tree: Uri?, batch: Boolean, originTool: String) = runOperation {
+    fun submit(picked: DocumentSelection?, tree: Uri?, batch: Boolean, originTool: String, videoBitrateKbps: Int? = null) = runOperation {
         val initial = state.value
         val options = requireNotNull(initial.options)
         options.validate()
@@ -163,15 +168,27 @@ internal class ConvertModel @Inject constructor(
         require(groups.all { it.size in options.operation.minInputs..options.operation.maxInputs }) { "Choose the source files." }
         require((tree == null) != (picked == null)) { "Choose an output file or a folder." }
         if (picked != null) jobs.persist(picked.uris.single(), picked.flags and (READ or WRITE))
-        val ids = mutableListOf<String>()
+        // When a provider refused a later destination, retry only the remaining inputs and keep
+        // prior submissions visible and cancellable. Bound the IDs retained in saved activity state.
+        val ids = if (batch) initial.submitted.takeLast(CONVERT_BATCH_LIMIT - groups.size).toMutableList() else mutableListOf()
         for (group in groups) {
             // Complete delivery or cleanup of each newly created document as a single step.
             val id = withContext(Dispatchers.IO + NonCancellable) {
+                // Read each shared clip independently. Mixed resolutions and source bitrates are common.
+                val compression = if (originTool == VideoOperation.COMPRESS.kind) {
+                    val rate = videoBitrateKbps ?: readVideoSourceProperties(context, group.single().uri)?.compressionKbps ?: 640
+                    VideoOptions(VideoOperation.COMPRESS, bitrateKbps = rate)
+                } else null
                 val output = picked?.uris?.single() ?: documents.createInFolder(requireNotNull(tree),
-                    options.outputMime, conversionFileName(group.first().name, options.outputName))
+                    compression?.outputMime ?: options.outputMime,
+                    conversionFileName(group.first().name, compression?.outputName ?: options.outputName))
                 try {
-                    jobs.enqueue(options.operation.kind, group.map(SelectedDocument::uri), output, 80,
-                        convertOptions = options, originTool = originTool)
+                    if (compression != null) {
+                        jobs.enqueue(compression.operation.kind, listOf(group.single().uri), output, 80, videoOptions = compression)
+                    } else {
+                        jobs.enqueue(options.operation.kind, group.map(SelectedDocument::uri), output, 80,
+                            convertOptions = options, originTool = originTool)
+                    }
                 } catch (error: Exception) {
                     if (tree != null) {
                         runCatching { DocumentsContract.deleteDocument(context.contentResolver, output) }.onFailure(error::addSuppressed)

@@ -212,6 +212,29 @@ class VideoEditsTest {
         assertEquals(60, picture(output).times.size)
     }
 
+    @Test fun twoTimesUpscaleDoublesFramesAndPreservesContentTimingAndAudio() = runBlocking {
+        val result = edit(VideoOptions(UPSCALE), chart)
+        val output = picture(result)
+        sizes(output, 192, 128)
+        assertEquals((0 until 20).map { it * 100_000L }, output.times)
+        assertTrue(output.audio)
+        assertColor(Color.RED, color(result, 200))
+        assertColor(Color.MAGENTA, color(result, 1500))
+        val silent = picture(edit(VideoOptions(UPSCALE), blue))
+        assertFalse(silent.audio)
+    }
+
+    @Test fun upscaleMotionClipToFullHdKeepsAllFrames() = runBlocking<Unit> {
+        val input = edit(VideoOptions(RESOLUTION, width = 960, height = 540), motion)
+        val start = android.os.SystemClock.elapsedRealtime()
+        val output = edit(VideoOptions(UPSCALE), input)
+        val elapsed = android.os.SystemClock.elapsedRealtime() - start
+        val result = picture(output)
+        sizes(result, 1920, 1080)
+        assertEquals(picture(input).times, result.times)
+        android.util.Log.i("ToolboxUpscale", "960x540 to 1920x1080: ${result.times.size} frames in ${elapsed} ms")
+    }
+
     @Test fun bitrateChangesTheSizeOfTheSameMotionSequence() = runBlocking {
         val low = edit(VideoOptions(BITRATE, bitrateKbps = 64), motion)
         val high = edit(VideoOptions(BITRATE, bitrateKbps = 1200), motion)

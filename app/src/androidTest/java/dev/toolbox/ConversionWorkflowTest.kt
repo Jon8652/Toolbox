@@ -41,6 +41,16 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
+internal fun createTestOutputFolder(device: UiDevice, name: String) {
+    val newFolder = device.wait(Until.findObject(By.res(Pattern.compile(".*:id/option_menu_create_dir"))), 8_000)
+        ?: requireNotNull(device.findObject(By.desc("New folder")))
+    newFolder.click()
+    requireNotNull(device.wait(Until.findObject(By.clazz("android.widget.EditText")), 8_000)).text = name
+    requireNotNull(device.findObject(By.res("android","button1"))).click()
+    requireNotNull(device.wait(Until.findObject(By.text(Pattern.compile("use this folder", Pattern.CASE_INSENSITIVE))), 8_000)).click()
+    requireNotNull(device.wait(Until.findObject(By.text(Pattern.compile("allow", Pattern.CASE_INSENSITIVE))), 8_000)).click()
+}
+
 @RunWith(AndroidJUnit4::class)
 @SdkSuppress(minSdkVersion = 29)
 class ConversionWorkflowTest {
@@ -186,13 +196,7 @@ class ConversionWorkflowTest {
         val button = hasText("Choose output folder…") or hasText("Change output folder…")
         compose.onNode(page).performScrollToNode(button)
         compose.onNode(button).performClick()
-        val newFolder = device.wait(Until.findObject(By.res(Pattern.compile(".*:id/option_menu_create_dir"))), 8_000)
-            ?: requireNotNull(device.findObject(By.desc("New folder")))
-        newFolder.click()
-        requireNotNull(device.wait(Until.findObject(By.clazz("android.widget.EditText")), 8_000)).text = name
-        requireNotNull(device.findObject(By.res("android","button1"))).click()
-        requireNotNull(device.wait(Until.findObject(By.text(Pattern.compile("use this folder", Pattern.CASE_INSENSITIVE))), 8_000)).click()
-        requireNotNull(device.wait(Until.findObject(By.text(Pattern.compile("allow", Pattern.CASE_INSENSITIVE))), 8_000)).click()
+        createTestOutputFolder(device, name)
         compose.waitUntil(8_000) { resolver.persistedUriPermissions.any { it.uri.lastPathSegment.orEmpty().endsWith(name) } }
         return resolver.persistedUriPermissions.single { it.uri.lastPathSegment.orEmpty().endsWith(name) }.uri
     }

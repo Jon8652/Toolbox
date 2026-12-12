@@ -102,6 +102,37 @@ class ImageCollectionTest {
     }
 
     @Test
+    fun collageRotatesEachPhotoWithoutGapsOrBleedInRectangularTiles() = runBlocking {
+        val photo = files.newFile()
+        val source = Bitmap.createBitmap(96, 64, Bitmap.Config.ARGB_8888)
+        val colors = listOf(Color.RED, Color.GREEN, Color.BLUE, Color.YELLOW)
+        try {
+            for (y in 0 until source.height) {
+                val row = IntArray(source.width) { x -> colors[(if (y < 32) 0 else 2) + (if (x < 48) 0 else 1)] }
+                source.setPixels(row, 0, row.size, 0, y, row.size, 1)
+            }
+            photo.outputStream().use { assertTrue(source.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        } finally { source.recycle() }
+        val output = files.newFile()
+        ImageCompressionEngine().processInputs(
+            ImageOptions(ImageOperation.COLLAGE, width = 64, height = 32, columns = 2,
+                placements = (0..3).map { CollagePlacement(quarterTurns = it) }),
+            List(4) { photo }, output,
+        ) {}
+        val grid = requireNotNull(BitmapFactory.decodeFile(output.path))
+        try {
+            val orders = listOf(listOf(0, 1, 2, 3), listOf(2, 0, 3, 1), listOf(3, 2, 1, 0), listOf(1, 3, 0, 2))
+            for ((index, order) in orders.withIndex()) {
+                val x = index % 2 * 64
+                val y = index / 2 * 32
+                val corners = listOf(grid.getPixel(x, y), grid.getPixel(x + 63, y),
+                    grid.getPixel(x, y + 31), grid.getPixel(x + 63, y + 31))
+                assertEquals("Corners at ${index * 90}°", order.map { colors[it] }, corners)
+            }
+        } finally { grid.recycle() }
+    }
+
+    @Test
     fun contactSheetFitsWholeImagesAndIncludesVisibleNumberLabels() = runBlocking {
         val out = files.newFile()
         ImageCompressionEngine().processInputs(

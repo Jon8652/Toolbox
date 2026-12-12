@@ -26,6 +26,7 @@ import dev.toolbox.core.processing.SourceAspectRatio
 import dev.toolbox.feature.image.validateImagePoints
 import dev.toolbox.feature.image.readDisplayImageSize
 import dev.toolbox.feature.image.suggestImageDimensions
+import dev.toolbox.feature.image.upscaledImageDimensions
 import kotlin.math.roundToInt
 import java.util.Locale
 import android.os.Build
@@ -45,7 +46,7 @@ internal sealed interface ImageSizeSuggestion {
 internal fun suggestedImageSize(operation: ImageOperation?, draft: ImageDraft, selected: List<SelectedDocument>): ImageSizeSuggestion? {
     if (operation == null || selected.isEmpty()) return null
     val grid = operation == ImageOperation.COLLAGE || operation == ImageOperation.CONTACT_SHEET
-    if (!grid && operation != ImageOperation.RESIZE && !(operation == ImageOperation.BATCH && draft.mode == "resize")) return null
+    if (!grid && operation != ImageOperation.RESIZE && operation != ImageOperation.UPSCALE && !(operation == ImageOperation.BATCH && draft.mode == "resize")) return null
     val first = selected.first().uri
     val source = first.toString()
     val context = LocalContext.current
@@ -59,7 +60,8 @@ internal fun suggestedImageSize(operation: ImageOperation?, draft: ImageDraft, s
     }
     if (header.source != source) return ImageSizeSuggestion.Reading
     if (header.width <= 0 || header.height <= 0) return null
-    val (width, height) = suggestImageDimensions(operation, header.width, header.height, selected.size, draft.columns.toIntOrNull() ?: 2)
+    val (width, height) = if (operation == ImageOperation.UPSCALE) header.width to header.height
+        else suggestImageDimensions(operation, header.width, header.height, selected.size, draft.columns.toIntOrNull() ?: 2)
     return ImageSizeSuggestion.Ready(width, height, SourceAspectRatio(header.width, header.height))
 }
 
@@ -71,6 +73,12 @@ internal data class ImageDraft(
     val amount: Float = 1f, val points: String = "", val columns: String = "2",
 ) {
     fun options(operation: ImageOperation, sourceFormat: String? = null): ImageOptions {
+        if (operation == ImageOperation.UPSCALE) {
+            val sourceWidth = width.toIntOrNull()
+            val sourceHeight = height.toIntOrNull()
+            if (sourceWidth != null && sourceHeight != null) upscaledImageDimensions(sourceWidth, sourceHeight, amount.toInt())
+            return ImageOptions(operation, amount = amount, mode = mode).also { it.validate() }
+        }
         val box = if (operation in boxTools || operation == ImageOperation.BATCH && mode == "watermark")
             parsedRegion(region) else listOf(0f, 0f, 1f, 1f)
         if (operation in pointEditTools) validateImagePoints(operation, points)
@@ -88,9 +96,10 @@ internal data class ImageDraft(
     }
 
     companion object {
-        fun initial(operation: ImageOperation?, adjustment: String? = null) = when (operation) {
+        fun initial(operation: ImageOperation?, mode: String? = null) = when (operation) {
+            ImageOperation.UPSCALE -> ImageDraft(mode = "smooth", amount = 2f)
             ImageOperation.ADJUST -> {
-                val setting = adjustments.firstOrNull { it.id == adjustment } ?: adjustments.first()
+                val setting = adjustments.firstOrNull { it.id == mode } ?: adjustments.first()
                 ImageDraft(mode = setting.id, amount = setting.initial)
             }
             ImageOperation.MASK -> ImageDraft(mode = "keep")
@@ -101,7 +110,7 @@ internal data class ImageDraft(
                 region = listOf("0.08", "0.75", "0.92", "0.95"),
             )
             ImageOperation.COLLAGE, ImageOperation.CONTACT_SHEET -> ImageDraft(width = "240", height = "180")
-            ImageOperation.BATCH -> ImageDraft(width = "512", height = "512", mode = "resize", amount = 0.35f,
+            ImageOperation.BATCH -> ImageDraft(width = "512", height = "512", mode = if (mode == "compress") "compress" else "resize", amount = 0.35f,
                 region = listOf("0", "0", "1", "1"))
             else -> ImageDraft()
         }
@@ -123,6 +132,20 @@ internal fun ImageSettings(operation: ImageOperation, draft: ImageDraft, change:
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val batch = operation == ImageOperation.BATCH
         val grid = operation == ImageOperation.COLLAGE || operation == ImageOperation.CONTACT_SHEET
+        if (operation == ImageOperation.UPSCALE) {
+            val scale = draft.amount.toInt()
+            ChoiceChips("Enlargement", scale.toString(), listOf("2" to "2×", "3" to "3×", "4" to "4×"), enabled) {
+                change(draft.copy(amount = it.toFloat()))
+            }
+            ChoiceChips("Interpolation", draft.mode, listOf("smooth" to "Smooth photo", "pixel" to "Pixel art"), enabled) {
+                change(draft.copy(mode = it))
+            }
+            Supporting(if (draft.mode == "smooth") "Blend neighboring pixels to soften steps along edges."
+                else "Repeat each source pixel as a sharp square of the same color.")
+            val width = draft.width.toIntOrNull()
+            val height = draft.height.toIntOrNull()
+            if (width != null && height != null) Supporting("Output · ${width.toLong() * scale} × ${height.toLong() * scale} px · PNG")
+        }
         if (batch && showBatchActions) ChoiceChips("Batch action", draft.mode, listOf("resize" to "Resize", "rotate" to "Rotate", "convert" to "Convert", "watermark" to "Watermark"), enabled) {
             change(draft.copy(mode = it))
         }
@@ -147,20 +170,21 @@ internal fun ImageSettings(operation: ImageOperation, draft: ImageDraft, change:
         if (operation in boxTools || batch && draft.mode == "watermark") {
             RegionFields(draft.region, enabled) { change(draft.copy(region = it)) }
         }
-        if (operation == ImageOperation.CONVERT || (batch && draft.mode == "convert")) {
-                val availableFormats = if (Build.VERSION.SDK_INT >= 29) formats else formats.filter { it.first != "heic" }
-                ChoiceChips("Output format", draft.format, availableFormats, enabled) {
-                    change(draft.copy(format = it))
-                }
-                if (draft.format in setOf("jpeg", "webp", "heic")) {
-                    Text("Encoding quality · ${draft.quality}", style = MaterialTheme.typography.titleMedium)
-                    Slider(
-                        value = draft.quality.toFloat(), onValueChange = { change(draft.copy(quality = it.roundToInt())) },
-                        enabled = enabled, valueRange = 1f..100f, steps = 98,
-                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Encoding quality" },
-                    )
-                }
-                if (draft.format == "heic" || Build.VERSION.SDK_INT < 29) Supporting("HEIC export requires Android 10 or later and a compatible device encoder.")
+        val converting = operation == ImageOperation.CONVERT || (batch && draft.mode == "convert")
+        if (converting) {
+            val availableFormats = if (Build.VERSION.SDK_INT >= 29) formats else formats.filter { it.first != "heic" }
+            ChoiceChips("Output format", draft.format, availableFormats, enabled) {
+                change(draft.copy(format = it))
+            }
+            if (draft.format == "heic" || Build.VERSION.SDK_INT < 29) Supporting("HEIC export requires Android 10 or later and a compatible device encoder.")
+        }
+        if (batch && draft.mode == "compress" || converting && draft.format in setOf("jpeg", "webp", "heic")) {
+            Text("Encoding quality · ${draft.quality}", style = MaterialTheme.typography.titleMedium)
+            Slider(
+                value = draft.quality.toFloat(), onValueChange = { change(draft.copy(quality = it.roundToInt())) },
+                enabled = enabled, valueRange = 1f..100f, steps = 98,
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Encoding quality" },
+            )
         }
         if (operation == ImageOperation.EXIF_EDIT) {
             if (!sourceFormat.isNullOrEmpty()) Supporting("Output format · ${sourceFormat.uppercase(Locale.ROOT)}")

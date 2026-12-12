@@ -8,6 +8,7 @@ import org.json.JSONObject
 
 internal fun ImageOptions.toJobSettings(): String = JSONObject().apply {
     when (operation) {
+        ImageOperation.UPSCALE -> { put("scale", amount.toInt()); put("mode", mode) }
         ImageOperation.RESIZE -> { put("width", width); put("height", height) }
         ImageOperation.ROTATE -> put("degrees", degrees)
         ImageOperation.FLIP -> put("axis", axis)
@@ -21,7 +22,7 @@ internal fun ImageOptions.toJobSettings(): String = JSONObject().apply {
             put("points", points)
             put("columns", columns)
             if (placements.isNotEmpty()) put("placements", JSONArray().apply {
-                for (p in placements) put(JSONArray(listOf(p.x.toDouble(), p.y.toDouble(), p.zoom.toDouble())))
+                for (p in placements) put(JSONArray(listOf(p.x.toDouble(), p.y.toDouble(), p.zoom.toDouble(), p.quarterTurns)))
             })
             put("width", width)
             put("height", height)
@@ -36,6 +37,7 @@ internal fun ImageOptions.toJobSettings(): String = JSONObject().apply {
 internal fun JobRecord.imageOptions(op: ImageOperation): ImageOptions {
     val json = JSONObject(requireNotNull(optionsJson))
     return when (op) {
+        ImageOperation.UPSCALE -> ImageOptions(op, amount = json.getInt("scale").toFloat(), mode = json.getString("mode"))
         ImageOperation.RESIZE -> ImageOptions(op, width = json.getInt("width"), height = json.getInt("height"))
         ImageOperation.ROTATE -> ImageOptions(op, degrees = json.getInt("degrees"))
         ImageOperation.FLIP -> ImageOptions(op, axis = json.getString("axis"))
@@ -58,8 +60,9 @@ internal fun JobRecord.imageOptions(op: ImageOperation): ImageOptions {
                     require(items.length() <= ImageOperation.COLLAGE.maxInputs)
                     List(items.length()) { i ->
                         val p = items.getJSONArray(i)
-                        require(p.length() == 3)
-                        CollagePlacement(p.getDouble(0).toFloat(), p.getDouble(1).toFloat(), p.getDouble(2).toFloat())
+                        require(p.length() in 3..4)
+                        val turns = if (p.length() == 4) p.getInt(3) else 0
+                        CollagePlacement(p.getDouble(0).toFloat(), p.getDouble(1).toFloat(), p.getDouble(2).toFloat(), turns)
                     }
                 } else emptyList())
         }

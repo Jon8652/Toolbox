@@ -5,6 +5,14 @@ import kotlin.math.sqrt
 
 private const val MAX_OUTPUT_PIXELS = 2_100_000
 
+/** Exact 2× in display coordinates. Check before multiplying to keep even very large metadata safe. */
+fun upscaledVideoSize(width: Int, height: Int): Pair<Int, Int> {
+    require(width in 2..1024 && height in 2..1024 && width * height <= MAX_OUTPUT_PIXELS / 4) {
+        "At 2×, this video exceeds the output limit of 2,048 pixels per side or 2.1 MP."
+    }
+    return width * 2 to height * 2
+}
+
 /** Width and height are measured after applying the picture track's display rotation. */
 data class VideoSourceProperties(val width: Int, val height: Int, val pictureKbps: Int) {
     val encoderKbps get() = pictureKbps.coerceIn(64, 20_000)

@@ -74,8 +74,8 @@ class MainActivity : ComponentActivity() {
                 AppLockGate(appLock) {
                     val request = incomingShare
                     fun dismiss() { if (incomingShare === request) incomingShare = null }
-                    SharedFileEntry(request, documents, ::dismiss) { file ->
-                        ToolboxApp(model, settings, file) { handled -> if (handled === file) dismiss() }
+                    SharedFileEntry(request, documents, ::dismiss) { files ->
+                        ToolboxApp(model, settings, files) { handled -> if (handled === files) dismiss() }
                     }
                 }
             }

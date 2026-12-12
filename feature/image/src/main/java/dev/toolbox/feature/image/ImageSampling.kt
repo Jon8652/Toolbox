@@ -7,6 +7,18 @@ private fun editingPixelBudget(heapBytes: Long) = (minOf(heapBytes / 4, 64L * 10
 
 internal fun gridPixelBudget(heapBytes: Long) = minOf(8_000_000L, heapBytes / 20)
 
+/** Only the display-oriented source and a small output strip reside in memory. EXIF orientation may temporarily require a second source bitmap. */
+fun upscaledImageDimensions(width: Int, height: Int, scale: Int, heapBytes: Long = Runtime.getRuntime().maxMemory()): Pair<Int, Int> {
+    require(width > 0 && height > 0 && scale in 2..4) { "Choose a readable image and a 2×, 3× or 4× enlargement." }
+    val outWidth = width.toLong() * scale
+    val outHeight = height.toLong() * scale
+    require(outWidth <= 32_768 && outHeight <= 32_768 && outWidth * outHeight <= 64_000_000) {
+        "Choose a smaller image or scale. The output can be up to 64 megapixels and 32,768 pixels per side."
+    }
+    require(width.toLong() * height <= heapBytes / 16) { "Choose a smaller source image for this device’s memory budget." }
+    return outWidth.toInt() to outHeight.toInt()
+}
+
 /**
  * Reserve space for both ARGB_8888 bitmaps used by orientation/matte composition.
  * Check dimensions before multiplication to keep extreme headers within Long range.

@@ -15,10 +15,11 @@ import dev.toolbox.core.processing.VideoOperation.*
 import dev.toolbox.core.processing.VideoOptions
 import dev.toolbox.core.processing.SourceAspectRatio
 import dev.toolbox.core.processing.defaultVideoDimensions
+import dev.toolbox.core.processing.upscaledVideoSize
 import dev.toolbox.feature.image.readDisplayImageSize
 import dev.toolbox.feature.video.readVideoSourceProperties
 
-private val sourceFields = setOf(CROP, RESOLUTION, COMPRESS, BITRATE, GIF, FRAMES, SLIDESHOW)
+private val sourceFields = setOf(CROP, RESOLUTION, UPSCALE, COMPRESS, BITRATE, GIF, FRAMES, SLIDESHOW)
 internal data class VideoSourceDefaults(val fields: Map<String, String>, val aspect: SourceAspectRatio? = null)
 
 /** A null result indicates an active read. Manual field edits take precedence in the workbench. */
@@ -47,7 +48,7 @@ internal fun videoSourceFields(op: VideoOperation?, uri: Uri?): VideoSourceDefau
                                 else defaultVideoDimensions(source.width, source.height).first
                             mapOf("width" to width.toString())
                         }
-                        RESOLUTION -> mapOf("width" to source.width.toString(), "height" to source.height.toString())
+                        RESOLUTION, UPSCALE -> mapOf("width" to source.width.toString(), "height" to source.height.toString())
                         else -> {
                             val (w, h) = defaultVideoDimensions(source.width, source.height)
                             mapOf("width" to w.toString(), "height" to h.toString())
@@ -100,6 +101,9 @@ private fun modes(op: VideoOperation) = when(op) {
 }
 
 internal fun videoOptions(op: VideoOperation, edits: Map<String,String>): VideoOptions {
+    if (op == UPSCALE && "width" in edits && "height" in edits) {
+        upscaledVideoSize(edits.getValue("width").toInt(), edits.getValue("height").toInt())
+    }
     val raw = videoFields(op).associate { it.key to (edits[it.key] ?: it.initial) }
     fun integer(key: String, default: Int) = raw[key]?.let { it.toIntOrNull() ?: throw IllegalArgumentException("Enter a whole number for $key.") } ?: default
     return VideoOptions(op, integer("start",0).toLong(), integer("end",1000).toLong(), integer("split",1000).toLong(),
@@ -114,6 +118,14 @@ internal fun videoOptions(op: VideoOperation, edits: Map<String,String>): VideoO
 @Composable
 internal fun VideoSettings(op: VideoOperation, edits: Map<String,String>, enabled: Boolean, change: (String,String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (op == UPSCALE) {
+            val width = edits["width"]?.toIntOrNull()
+            val height = edits["height"]?.toIntOrNull()
+            if (width != null && height != null) {
+                Text("$width × $height → ${width.toLong() * 2} × ${height.toLong() * 2} px")
+            }
+            Supporting("Experimental · 2× Lanczos · MP4. Output supports up to 2,048 px per side and 2.1 MP.")
+        }
         for (field in videoFields(op)) {
             OutlinedTextField(edits[field.key] ?: field.initial, { if (it.length <= 12) change(field.key,it) },
                 Modifier.fillMaxWidth(), label = { Text(field.label) }, singleLine = true, enabled = enabled,

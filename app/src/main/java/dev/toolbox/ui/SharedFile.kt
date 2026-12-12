@@ -31,49 +31,70 @@ private const val READ = Intent.FLAG_GRANT_READ_URI_PERMISSION
 private const val PERSIST = Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
 private const val NO_ACCESS = "Share the file again and allow Toolbox to read it."
 private const val SINGLE_FILE = "Choose one photo, PDF, video or audio file stored on your device."
-// This reference is also stored in the activity's shared Binder saved-state budget.
+private const val MULTIPLE_FILES = "Choose each file once and share PDFs, photos, videos or audio files in separate groups."
+private const val MAX_SHARED_FILES = 32 // PDF merge has the largest input count of the share actions.
+// The activity and editor retain these URI strings in their shared Binder saved-state budget.
 private const val MAX_URI_CHARS = 16_384
+private const val MAX_TOTAL_URI_CHARS = 65_536
 
 // Keep only these fields across recreation. Sender extras must never become navigation or ViewModel arguments.
 internal class IncomingShare private constructor(
-    val uri: Uri?,
+    val uris: List<Uri>,
     val declaredType: String?,
     val flags: Int,
     val error: String?,
 ) {
     fun save() = Bundle().apply {
-        putString("uri", uri?.toString())
+        putStringArrayList("uris", ArrayList(uris.map(Uri::toString)))
         putString("mime", declaredType)
         putInt("flags", flags)
         putString("error", error)
     }
 
     companion object {
-        fun restore(state: Bundle) = IncomingShare(state.getString("uri")?.let(Uri::parse), state.getString("mime"),
-            state.getInt("flags"), state.getString("error"))
+        fun restore(state: Bundle): IncomingShare {
+            val uris = state.getStringArrayList("uris") ?: listOfNotNull(state.getString("uri")) // v1.5 single file
+            return IncomingShare(uris.map(Uri::parse), state.getString("mime"), state.getInt("flags"), state.getString("error"))
+        }
 
-        private fun invalid(message: String) = IncomingShare(null, null, 0, message)
+        private fun invalid(message: String) = IncomingShare(emptyList(), null, 0, message)
 
         fun from(intent: Intent): IncomingShare? {
-            if (intent.action == Intent.ACTION_SEND_MULTIPLE) return invalid(SINGLE_FILE)
-            if (intent.action != Intent.ACTION_VIEW && intent.action != Intent.ACTION_SEND) return null
+            val multiple = intent.action == Intent.ACTION_SEND_MULTIPLE
+            if (!multiple && intent.action != Intent.ACTION_VIEW && intent.action != Intent.ACTION_SEND) return null
+            val invalidFiles = if (multiple) MULTIPLE_FILES else SINGLE_FILE
             return try {
                 val clip = intent.clipData
-                if (clip != null && clip.itemCount != 1) return invalid(SINGLE_FILE)
-                val clipped = clip?.getItemAt(0)?.uri
-                val extra = if (intent.action == Intent.ACTION_SEND && intent.hasExtra(Intent.EXTRA_STREAM)) {
-                    IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java) ?: return invalid(SINGLE_FILE)
+                val max = if (multiple) MAX_SHARED_FILES else 1
+                val limitError = if (multiple) "Share up to $MAX_SHARED_FILES files at a time." else SINGLE_FILE
+                if (clip != null && clip.itemCount > max) return invalid(limitError)
+                val clipped = if (clip == null) emptyList() else List(clip.itemCount) {
+                    clip.getItemAt(it).uri ?: return invalid(invalidFiles)
+                }
+                val streams = if (intent.action != Intent.ACTION_VIEW && intent.hasExtra(Intent.EXTRA_STREAM)) {
+                    if (multiple) IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+                        ?: return invalid(invalidFiles)
+                    else listOf(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+                        ?: return invalid(invalidFiles))
                 } else null
-                val uri = if (intent.action == Intent.ACTION_VIEW) intent.data else extra ?: clipped ?: intent.data
-                if (uri == null || uri.toString().length > MAX_URI_CHARS ||
-                    uri.scheme != ContentResolver.SCHEME_CONTENT || uri.authority.isNullOrBlank() ||
-                    listOfNotNull(extra, clipped, intent.data).any { it != uri }) return invalid(SINGLE_FILE)
-                // Android migrates EXTRA_STREAM to ClipData when dispatching SEND. A different ClipData
-                // must not be used to substitute an unrelated URI from the app's existing grants.
-                if (intent.flags and READ == 0 || (clipped != uri && intent.data != uri)) return invalid(NO_ACCESS)
-                IncomingShare(uri, intent.type?.take(255), intent.flags and (READ or PERSIST), null)
+                val data = intent.data
+                val uris = if (intent.action == Intent.ACTION_VIEW) listOfNotNull(data)
+                    else streams ?: clipped.ifEmpty { listOfNotNull(data) }
+                if (uris.size > max) return invalid(limitError)
+                if (uris.isEmpty() || uris.any { it.scheme != ContentResolver.SCHEME_CONTENT || it.authority.isNullOrBlank() ||
+                            it.toString().length > MAX_URI_CHARS } ||
+                    uris.sumOf { it.toString().length } > MAX_TOTAL_URI_CHARS) return invalid(invalidFiles)
+                val unique = uris.toSet()
+                if (unique.size != uris.size || (data != null && data !in unique)) return invalid(invalidFiles)
+                // EXTRA_STREAM supplies the order; Android transfers grants via ClipData or data.
+                // Require matching items so an extra cannot borrow one of Toolbox's existing grants.
+                if (clip != null && (clipped.size != uris.size || clipped.toSet() != unique)) return invalid(invalidFiles)
+                if (intent.flags and READ == 0 || (clip == null && (uris.size != 1 || data != uris.first()))) {
+                    return invalid(NO_ACCESS)
+                }
+                IncomingShare(uris.toList(), intent.type?.take(255), intent.flags and (READ or PERSIST), null)
             } catch (_: RuntimeException) {
-                invalid(SINGLE_FILE)
+                invalid(invalidFiles)
             }
         }
     }
@@ -84,14 +105,15 @@ private val genericMime = setOf("*/*", "application/octet-stream", "binary/octet
 private fun normalizeMime(raw: String?): String? = raw?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT)
     ?.takeUnless { it.isEmpty() || it in genericMime }
 
-internal fun sharedMime(provider: String?, sender: String?, name: String?): String? {
+internal fun sharedMime(provider: String?, sender: String?, name: String?, multiple: Boolean = false): String? {
     val resolved = normalizeMime(provider)
     val declared = normalizeMime(sender)
     val byName = name?.substringAfterLast('.', "")?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
         ?.let { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it) }
     // A concrete provider type takes precedence, including a provider's refusal to identify this as media.
     val family = resolved?.takeIf { it.endsWith("/*") }?.substringBefore('/')
-    val type = resolved?.takeUnless { it.endsWith("/*") } ?: listOfNotNull(declared, byName)
+    val fallback = if (multiple) listOfNotNull(byName, declared) else listOfNotNull(declared, byName)
+    val type = resolved?.takeUnless { it.endsWith("/*") } ?: fallback
         .firstOrNull { !it.endsWith("/*") && (family == null || it.substringBefore('/') == family) }
         ?: resolved ?: declared
     return when (type) {
@@ -107,49 +129,56 @@ internal fun sharedMime(provider: String?, sender: String?, name: String?): Stri
     }
 }
 
-private suspend fun resolveShare(context: Context, documents: LocalDocuments, request: IncomingShare): SharedFile =
+private suspend fun resolveShare(context: Context, documents: LocalDocuments, request: IncomingShare): List<SharedFile> =
     withContext(Dispatchers.IO) {
-        val uri = requireNotNull(request.uri)
-        val authority = requireNotNull(uri.authority).substringAfterLast('@')
         @Suppress("DEPRECATION")
         val ownProviders = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PROVIDERS).providers
-        if (ownProviders.orEmpty().any { authority in it.authority.split(';') }) throw SecurityException(NO_ACCESS)
-        documents.requireLocal(uri)
-        val providerType = try {
-            context.contentResolver.getType(uri)
-        } catch (_: UnsupportedOperationException) {
-            null // Some stream providers only implement openFile.
-        } catch (_: IllegalArgumentException) {
-            null // The provider may accept the URI for openFile but not for MIME lookup.
+        val ownAuthorities = ownProviders.orEmpty().flatMap { it.authority.split(';') }.toSet()
+        val multiple = request.uris.size > 1
+        val files = request.uris.map { uri ->
+            ensureActive()
+            if (uri.authority?.substringAfterLast('@') in ownAuthorities) throw SecurityException(NO_ACCESS)
+            documents.requireLocal(uri)
+            val providerType = try {
+                context.contentResolver.getType(uri)
+            } catch (_: UnsupportedOperationException) {
+                null // Some stream providers only implement openFile.
+            } catch (_: IllegalArgumentException) {
+                null // The provider may accept the URI for openFile but not for MIME lookup.
+            }
+            val name = resolveDocumentName(context, uri)?.take(255)?.filterNot(Char::isISOControl)?.trim()?.takeIf(String::isNotEmpty)
+            val mime = requireNotNull(sharedMime(providerType, request.declaredType, name ?: uri.lastPathSegment, multiple))
+            SharedFile(uri, mime, name ?: "Shared file")
         }
-        val name = resolveDocumentName(context, uri)?.take(255)?.filterNot(Char::isISOControl)?.trim()?.takeIf(String::isNotEmpty)
-        val mime = requireNotNull(sharedMime(providerType, request.declaredType, name ?: uri.lastPathSegment)) { SINGLE_FILE }
-        ensureActive()
-        if (request.flags and PERSIST != 0) documents.persist(uri, READ)
-        SharedFile(uri, mime, name ?: "Shared file")
+        // Check the entire delivery before retaining any grants or presenting an editor.
+        if (request.flags and PERSIST != 0) for (file in files) {
+            ensureActive()
+            documents.persist(file.uri, READ)
+        }
+        files
     }
 
 // Called inside AppLockGate so neither provider queries nor filenames are exposed before unlock.
 @Composable
 internal fun SharedFileEntry(request: IncomingShare?, documents: LocalDocuments, dismiss: () -> Unit,
-    content: @Composable (SharedFile?) -> Unit) {
+    content: @Composable (List<SharedFile>?) -> Unit) {
     val context = LocalContext.current.applicationContext
-    var file by remember(request) { mutableStateOf<SharedFile?>(null) }
+    var files by remember(request) { mutableStateOf<List<SharedFile>?>(null) }
     var error by remember(request) { mutableStateOf(request?.error) }
     LaunchedEffect(request) {
-        if (request?.uri != null) {
+        if (request != null && request.uris.isNotEmpty()) {
             try {
-                file = resolveShare(context, documents, request)
+                files = resolveShare(context, documents, request)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: IllegalArgumentException) {
-                error = SINGLE_FILE
+                error = if (request.uris.size > 1) MULTIPLE_FILES else SINGLE_FILE
             } catch (_: Exception) {
-                error = NO_ACCESS
+                error = if (request.uris.size > 1) "Share the files again and allow Toolbox to read every item." else NO_ACCESS
             }
         }
     }
-    content(file)
+    content(files)
     error?.let { message ->
         AlertDialog(onDismissRequest = dismiss, title = { Text("Couldn’t open shared file") },
             text = { Text(message) }, confirmButton = { TextButton(onClick = dismiss) { Text("Dismiss") } })

@@ -9,8 +9,8 @@ android {
     namespace = "dev.toolbox"
     defaultConfig {
         applicationId = "dev.toolbox"
-        versionCode = 16
-        versionName = "1.5.0"
+        versionCode = 19
+        versionName = "1.6.0"
     }
     buildFeatures { compose = true }
     sourceSets.getByName("androidTest").assets.srcDir(project(":feature:audio").file("src/androidTest/assets"))

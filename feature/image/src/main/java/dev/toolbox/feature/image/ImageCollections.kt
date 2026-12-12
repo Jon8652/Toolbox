@@ -76,24 +76,23 @@ private suspend fun drawGrid(
             val h = options.height - captionHeight
             val src = decodeEditableImage(file)
             try {
-                val destination = if (contact) {
+                if (contact) {
                     val scale = minOf(options.width.toFloat() / src.width, h.toFloat() / src.height)
                     val w = src.width * scale
                     val imageHeight = src.height * scale
                     val left = x + (options.width - w) / 2
                     val top = y + (h - imageHeight) / 2
-                    RectF(left, top, left + w, top + imageHeight)
+                    canvas.save()
+                    canvas.clipRect(x, y, x + options.width, y + h)
+                    canvas.drawBitmap(src, null, RectF(left, top, left + w, top + imageHeight), paint)
+                    canvas.restore()
                 } else {
                     val placement = options.placements.getOrNull(index) ?: CollagePlacement()
-                    val frame = placement.frame(src.width, src.height, options.width.toFloat(), h.toFloat())
-                    val left = x + frame.left
-                    val top = y + frame.top
-                    RectF(left, top, left + frame.width, top + frame.height)
+                    canvas.save()
+                    canvas.translate(x, y)
+                    canvas.drawCollagePhoto(src, src.width, src.height, options.width.toFloat(), h.toFloat(), placement, paint)
+                    canvas.restore()
                 }
-                canvas.save()
-                canvas.clipRect(x, y, x + options.width, y + h)
-                canvas.drawBitmap(src, null, destination, paint)
-                canvas.restore()
             } finally {
                 src.recycle()
             }
@@ -118,6 +117,25 @@ private suspend fun drawGrid(
         }
     } finally {
         grid.recycle()
+    }
+}
+
+/** Render an EXIF-oriented photo into a tile, using its full display dimensions even for a thumbnail. */
+fun Canvas.drawCollagePhoto(
+    photo: Bitmap, sourceWidth: Int, sourceHeight: Int, tileWidth: Float, tileHeight: Float,
+    placement: CollagePlacement, paint: Paint,
+) {
+    val frame = placement.frame(sourceWidth, sourceHeight, tileWidth, tileHeight)
+    val halfWidth = (if (placement.swapsAxes) frame.height else frame.width) / 2f
+    val halfHeight = (if (placement.swapsAxes) frame.width else frame.height) / 2f
+    val previous = save()
+    try {
+        clipRect(0f, 0f, tileWidth, tileHeight)
+        translate(frame.left + frame.width / 2f, frame.top + frame.height / 2f)
+        rotate(90f * placement.quarterTurns)
+        drawBitmap(photo, null, RectF(-halfWidth, -halfHeight, halfWidth, halfHeight), paint)
+    } finally {
+        restoreToCount(previous)
     }
 }
 

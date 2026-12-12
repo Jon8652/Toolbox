@@ -39,13 +39,21 @@ The job database is at Room schema version 4. The 1 → 2 migration added job se
 
 ### Files, cancellation and recovery
 
-For Android Share and Open with, MainActivity keeps the single content URI, MIME type and read-grant flags from the incoming intent. Toolbox checks the grant and reads file metadata after app unlock. Choosing an action loads the file into the existing editor. On submission, the app passes read access to its foreground service so it can stage the input even if the receiving activity closes. [Receiving shared content on Android](https://developer.android.com/training/sharing/receive)
+For Android Share and Open with, MainActivity keeps the ordered content URIs, MIME type and read-grant flags from the incoming intent. Multi-file shares validate the individual URIs before presenting compatible actions. Toolbox checks the grant and reads file metadata after app unlock. Choosing an action loads the file into the existing editor. On submission, the app passes read access to its foreground service so it can stage the input even if the receiving activity closes. [Receiving shared content on Android](https://developer.android.com/training/sharing/receive)
 
 The system picker requests files stored on the device through `ACTION_OPEN_DOCUMENT`, `ACTION_CREATE_DOCUMENT` and `EXTRA_LOCAL_ONLY`. Toolbox checks Android’s URI grant for the selected file, including files from manufacturer and third-party local providers. It retains the grant when the provider permits it. A provider that offers temporary access may require the file to be selected again after that access expires. Saved output folders require a persistent folder grant. Destinations need read/write access for checking and publishing the output. [Android document grants](https://developer.android.com/reference/android/content/Intent#ACTION_OPEN_DOCUMENT) · [Local storage roots](https://developer.android.com/reference/android/provider/DocumentsContract.Root#FLAG_LOCAL_ONLY)
 
 Output must be a new, empty, seekable document. The processor finishes in private storage before copying the result to that document. Cancellation is cooperative at copy-buffer, PDF document/save and image processing stage boundaries. A native bitmap decode or encode can finish its current call before cancellation takes effect. Ordinary publication errors and cancellation trigger an attempt to truncate the newly created output back to zero. The input files remain read-only.
 
 A process kill or device shutdown during the final SAF copy can leave a partial destination. Android document providers do not offer a general atomic commit. On the next process start, unfinished records from the previous process become failed and their scratch directories are removed. Recovery leaves the destination available for inspection. Choose a new destination for a retry. A daily, deferrable WorkManager task clears stale scratch data and releases inactive, unbookmarked URI grants older than seven days.
+
+### Enlarge a photo or video
+
+Image upscaling offers two interpolation methods. Bilinear sampling blends neighboring colors for photos. Nearest-neighbor sampling repeats each pixel into a square for sprites, icons and pixel art. Both use existing source pixels, so fine detail missing from a low-resolution original remains unresolved.
+
+The image decoder checks the oriented source dimensions and output size before allocating pixel storage. The PNG writer draws the full-resolution source into successive strips and feeds scanlines to a single zlib stream. This avoids holding a 64-megapixel output bitmap in memory, preserves transparency and lets the foreground job report progress or stop between strips.
+
+Video upscaling uses the Lanczos filter already bundled with FFmpeg and the existing local movie pipeline. The encoder processes frames sequentially and checks the output dimensions, timing and soundtrack. At 2× each frame contains four times as many pixels. This is available as an opt-in experimental tool with the existing encoder's 2.1-megapixel output budget. It adds no model, native library or network permission.
 
 ### Permissions and privacy
 

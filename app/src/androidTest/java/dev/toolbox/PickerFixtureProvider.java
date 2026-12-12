@@ -21,10 +21,12 @@ public final class PickerFixtureProvider extends DocumentsProvider {
     private static final String SECOND_PNG = "Shared-second.png";
     // Direct-share fixtures are reachable by ID but do not appear in the picker tests' root.
     static String shareMimeType(String id) {
-        if (PNG.equals(id) || SECOND_PNG.equals(id)) return "image/png";
-        if (PDF.equals(id)) return "application/pdf";
-        if ("levels.wav".equals(id)) return "audio/wav";
-        if ("convert-blue.mp4".equals(id)) return "video/mp4";
+        if (PNG.equals(id) || SECOND_PNG.equals(id) || "Shared-quadrants.png".equals(id)) return "image/png";
+        if (PDF.equals(id) || "Shared-supplement.pdf".equals(id)) return "application/pdf";
+        if ("Shared-red.jpg".equals(id)) return "image/jpeg";
+        if ("levels.wav".equals(id) || "Shared-short.wav".equals(id)) return "audio/wav";
+        if ("levels.flac".equals(id) || "Shared-invalid.flac".equals(id)) return "audio/flac";
+        if ("convert-blue.mp4".equals(id) || "Shared-chart.mp4".equals(id)) return "video/mp4";
         throw new IllegalArgumentException("Unknown fixture");
     }
     private static final String[] ROOT_COLUMNS = { Root.COLUMN_ROOT_ID, Root.COLUMN_DOCUMENT_ID,
@@ -78,6 +80,7 @@ public final class PickerFixtureProvider extends DocumentsProvider {
         if (!file.isFile()) {
             String asset = PDF.equals(id) || PNG.equals(id) ? "picker/" + id : id;
             if (SECOND_PNG.equals(id)) asset = "picker/" + PNG;
+            if ("Shared-invalid.flac".equals(id)) asset = "picker/" + PNG;
             try (InputStream in = getContext().getAssets().open(asset);
                  FileOutputStream out = new FileOutputStream(file)) {
                 byte[] buffer = new byte[1024];
